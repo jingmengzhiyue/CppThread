@@ -1,0 +1,336 @@
+<script setup lang="ts">
+import { useIsSlideActive, useNav } from "@slidev/client";
+import { usePreferredReducedMotion } from "@vueuse/core";
+import { computed, ref, watch } from "vue";
+
+const threads = [
+  { task: "响应输入", wait: 3, initialWait: 0 },
+  { task: "拼写检查", wait: 0, initialWait: 0 },
+  { task: "页面排版", wait: 0, initialWait: 0 },
+  { task: "自动保存", wait: 4, initialWait: 2 },
+];
+const statusLabels = {
+  ready: "就绪 Ready",
+  running: "运行 Running",
+  blocked: "阻塞 Blocked",
+};
+const cpuCount = ref<1 | 2>(1);
+const running = ref<(number | null)[]>([]);
+const blocked = ref<number[]>([]);
+let readyQueue: number[] = [];
+const onSlide = useIsSlideActive();
+const { next, prev } = useNav();
+const motion = usePreferredReducedMotion();
+const playing = ref(motion.value !== "reduce");
+
+const runningThreads = computed(() =>
+  running.value.filter((thread) => thread !== null),
+);
+const states = computed(() =>
+  threads.map((_, index) =>
+    runningThreads.value.includes(index)
+      ? "running"
+      : blocked.value[index] > 0
+        ? "blocked"
+        : "ready",
+  ),
+);
+
+function dispatch() {
+  running.value = Array.from(
+    { length: cpuCount.value },
+    () => readyQueue.shift() ?? null,
+  );
+}
+
+function reset() {
+  blocked.value = threads.map((thread) => thread.initialWait);
+  readyQueue = threads.flatMap((thread, index) =>
+    thread.initialWait ? [] : [index],
+  );
+  dispatch();
+}
+
+function switchCpus(count: 1 | 2) {
+  if (count === cpuCount.value) return;
+  cpuCount.value = count;
+  reset();
+}
+
+function step() {
+  // 先处理已等待的线程。刚阻塞的线程从下一步才开始扣减等待时间。
+  blocked.value = blocked.value.map((remaining, index) => {
+    if (remaining === 1) readyQueue.push(index);
+    return Math.max(0, remaining - 1);
+  });
+  for (const thread of runningThreads.value) {
+    const wait = threads[thread].wait;
+    if (wait > 0) blocked.value[thread] = wait;
+    else readyQueue.push(thread);
+  }
+  dispatch();
+}
+
+function routeStyle(thread: number) {
+  const origin = ((thread + 0.5) * 100) / threads.length;
+  return {
+    left: Math.min(origin, 50) + "%",
+    width: Math.abs(origin - 50) + "%",
+  };
+}
+
+reset();
+
+watch(motion, (value) => {
+  if (value === "reduce") playing.value = false;
+});
+
+watch(
+  [onSlide, playing, cpuCount],
+  ([visible, autoplay], _, onCleanup) => {
+    if (!visible || !autoplay) return;
+    const timer = window.setInterval(step, 100);
+    onCleanup(() => window.clearInterval(timer));
+  },
+  { immediate: true },
+);
+</script>
+
+<template>
+  <section class="thread-scheduling" aria-label="逻辑 CPU 线程调度示意">
+    <header
+      class="thread-scheduling-header"
+      @keydown.right.stop.prevent="next()"
+      @keydown.left.stop.prevent="prev()"
+    >
+      <strong>文档进程</strong>
+      <div class="thread-controls">
+        <div class="thread-mode" role="group" aria-label="逻辑 CPU 数量">
+          <button
+            type="button"
+            :aria-pressed="cpuCount === 1"
+            @click="switchCpus(1)"
+          >
+            1 个逻辑 CPU
+          </button>
+          <button
+            type="button"
+            :aria-pressed="cpuCount === 2"
+            @click="switchCpus(2)"
+          >
+            2 个逻辑 CPU
+          </button>
+        </div>
+        <button type="button" @click="playing = !playing">
+          {{ playing ? "暂停" : "播放" }}
+        </button>
+      </div>
+    </header>
+    <div class="thread-cards" role="list" aria-label="进程中的线程">
+      <div
+        v-for="(thread, index) in threads"
+        :key="thread.task"
+        class="thread-card"
+        role="listitem"
+        :data-state="states[index]"
+      >
+        <b>T{{ index + 1 }}</b>
+        <span>{{ thread.task }}</span>
+        <span class="thread-state">{{ statusLabels[states[index]] }}</span>
+      </div>
+    </div>
+    <div
+      class="thread-routes"
+      :class="{ 'has-running': runningThreads.length }"
+      aria-hidden="true"
+    >
+      <div
+        v-for="thread in runningThreads"
+        :key="thread"
+        class="thread-route"
+        :class="{ 'from-right': thread >= threads.length / 2 }"
+        :style="routeStyle(thread)"
+      ></div>
+    </div>
+    <div class="thread-scheduler">操作系统调度器</div>
+    <div
+      class="thread-wire"
+      :class="{ 'is-idle': !runningThreads.length }"
+      aria-hidden="true"
+    ></div>
+    <div class="thread-cpus" :class="{ 'is-dual': cpuCount === 2 }">
+      <div
+        v-for="(thread, index) in running"
+        :key="index"
+        class="thread-cpu"
+        :class="{ 'is-idle': thread === null }"
+      >
+        逻辑 CPU {{ index }}
+        <b>{{ thread === null ? "空闲" : "运行 T" + (thread + 1) }}</b>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.thread-scheduling {
+  --wire: #efc56d;
+  padding: 16px 18px 20px;
+  border-radius: 8px;
+  background: #172a2a;
+  color: #edf3ed;
+}
+.thread-scheduling-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.thread-controls,
+.thread-mode {
+  display: flex;
+  gap: 5px;
+}
+.thread-controls {
+  gap: 12px;
+}
+.thread-scheduling-header button {
+  padding: 2px 8px;
+  border: 1px solid #8da69b;
+  border-radius: 4px;
+  font-size: 14px;
+}
+.thread-scheduling-header button[aria-pressed="true"] {
+  border-color: #b9d3c4;
+  background: #38594e;
+  color: #fff;
+}
+.thread-scheduling-header button:focus-visible {
+  outline: 2px solid var(--wire);
+}
+.thread-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.thread-card {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin-inline: 5px;
+  padding: 7px 0;
+  border: 1px solid #6d8a80;
+  border-radius: 5px;
+  background: #213c3a;
+  font-size: 15px;
+}
+.thread-card b {
+  font-family: var(--mono);
+}
+.thread-state {
+  color: #b9d3c4;
+  font-size: 13px;
+}
+.thread-card[data-state="running"] {
+  border-color: var(--wire);
+  background: #3d3522;
+  color: #ffe4ac;
+}
+.thread-card[data-state="running"] .thread-state {
+  color: #ffe4ac;
+}
+.thread-card[data-state="blocked"] {
+  border-style: dashed;
+  background: #1c3030;
+  color: #b7c7be;
+}
+.thread-card[data-state="blocked"] .thread-state {
+  color: inherit;
+}
+.thread-routes {
+  position: relative;
+  height: 40px;
+}
+.thread-route {
+  position: absolute;
+  top: 0;
+  height: 25px;
+  border-left: 2px solid var(--wire);
+  border-bottom: 2px solid var(--wire);
+}
+.thread-route.from-right {
+  border-left: 0;
+  border-right: 2px solid var(--wire);
+}
+.thread-routes.has-running::after {
+  content: "";
+  position: absolute;
+  inset: 23px auto 0 50%;
+  width: 2px;
+  background: var(--wire);
+  translate: -1px 0;
+}
+.thread-scheduler {
+  padding: 7px 0;
+  border: 1px solid #9c854e;
+  border-radius: 4px;
+  background: #3d3522;
+  text-align: center;
+  font-weight: 700;
+}
+.thread-wire {
+  width: 2px;
+  height: 10px;
+  margin: auto;
+  background: var(--wire);
+}
+.thread-wire.is-idle {
+  visibility: hidden;
+}
+.thread-cpus {
+  position: relative;
+  display: grid;
+  width: max-content;
+  margin-inline: auto;
+  padding-top: 10px;
+}
+.thread-cpus.is-dual {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 82%;
+}
+.thread-cpus.is-dual::before {
+  content: "";
+  position: absolute;
+  inset: 0 25% auto;
+  height: 2px;
+  background: var(--wire);
+}
+.thread-cpu {
+  position: relative;
+  margin-inline: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--wire);
+  border-radius: 4px;
+  text-align: center;
+  font-size: 15px;
+}
+.thread-cpu::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 2px;
+  height: 11px;
+  background: var(--wire);
+  translate: -1px 0;
+}
+.thread-cpu.is-idle {
+  border-color: #6d8a80;
+}
+.thread-cpu.is-idle::before {
+  background: #6d8a80;
+}
+.thread-cpu b {
+  margin-left: 5px;
+  color: #ffe4ac;
+}
+</style>
