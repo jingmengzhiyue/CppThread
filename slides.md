@@ -497,28 +497,29 @@ chapter: 4
 
 ---
 class: oracle-page
+clicks: 4
 ---
 
 <div class="eyebrow">Oracle / 行锁</div>
 
 # Oracle 行锁死锁
 
-<div class="lede">演示表只有两行。两个独立事务分别按正序和逆序更新全部行。</div>
+<div class="lede">A 先更新行 1，B 先更新行 2。两个事务保持打开，再各自尝试更新对方持有的行。</div>
 
-<table class="signal-table oracle-table" aria-label="Oracle 会话的更新顺序和等待状态">
-  <thead><tr class="thead"><th scope="col">步骤</th><th scope="col">会话 A（1 → 2）</th><th scope="col">会话 B（2 → 1）</th><th scope="col">状态</th></tr></thead>
-  <tbody>
-    <tr v-click><td>1</td><td>UPDATE id = 1</td><td>—</td><td>A 持有行 1</td></tr>
-    <tr v-click><td>2</td><td>—</td><td>UPDATE id = 2</td><td>B 持有行 2</td></tr>
-    <tr v-click class="waiting"><td>3</td><td>UPDATE id = 2</td><td>—</td><td>A 等行 2</td></tr>
-    <tr v-click class="lost"><td>4</td><td>请求行 2</td><td>UPDATE id = 1</td><td>形成等待环<br><code>ORA-00060</code></td></tr>
-  </tbody>
-</table>
+<OracleLockFlow :step="$clicks" />
 
 <p class="caption">demos/08_oracle/ · 关闭自动提交，按步骤执行单条 SQL。</p>
 
 <!--
-把这两行数据想成两个保险柜。第一步，会话 A 锁住一号；第二步，会话 B 锁住二号。第三步，A 要更新二号，只能等 B。第四步，B 又回头请求一号，等待环就闭合了。Oracle 不会像普通互斥锁那样一直等下去，它会检测到死锁，让一个语句报 ORA-00060，并回滚这个语句。注意不是整个事务自动归零，演示中仍需先回滚报错会话，再处理另一侧。
+演示表只有两行。先关闭两个会话的自动提交。每次点击看一条 UPDATE。SET 把 value 加 1，WHERE id 决定更新哪一行。右边箭头从正在等待的会话指向持有目标行锁的会话。
+[click]
+A 更新 id = 1。语句执行完毕，事务保持打开，A 继续持有行 1 的锁。
+[click]
+B 更新 id = 2。B 也保持事务打开，所以两个会话现在各持一把行锁。
+[click]
+A 再执行 WHERE id = 2 的更新。行 2 由 B 锁住，A 等 B 释放行锁，同时仍持有行 1。此时切到 B 的连接。
+[click]
+B 执行 WHERE id = 1 的更新，开始等待 A，右侧两条箭头闭合成环。Oracle 检测到死锁后让其中一条语句报 ORA-00060，并回滚该语句。先在报错会话执行 ROLLBACK，等另一侧解除阻塞后再回滚另一侧。
 -->
 
 ---
