@@ -90,13 +90,12 @@ g++ -std=c++20 -O0 -S -masm=intel demos/04_data_race.cpp -o build/counter-x86-64
 
 在测试 schema 中运行 [setup.sql](demos/08_oracle/setup.sql) 一次。打开两个独立连接 A 和 B，关闭自动提交。每次只选中当前步骤的一条 SQL 来执行。
 
-1. A 执行 [session_a.sql](demos/08_oracle/session_a.sql) 中的第 1 步，更新 `id = 1`，保持事务打开。
-2. B 执行 [session_b.sql](demos/08_oracle/session_b.sql) 中的第 2 步，更新 `id = 2`，保持事务打开。
-3. A 执行第 3 步去更新 `id = 2`，让该连接保持等待。
-4. 切到 B 执行第 4 步去更新 `id = 1`。Oracle 检测到环后，其中一条语句会报 `ORA-00060`。
-5. 先在收到错误的会话执行 `ROLLBACK;`，再到解除阻塞的会话执行 `ROLLBACK;`。可以直接重复第 1 步。
+演示使用订单表 `demo_orders` 和发票表 `demo_invoices`，各有 id 为 101、102、103 的三条记录。两个事务都逐行增加版本号。
 
-两行构成整张演示表。执行两份会话脚本中标为「修复」的步骤时，A 先更新第 1 行，B 尝试更新第 1 行并等待。A 继续更新第 2 行并提交，随后 B 完成第 1 行和第 2 行的更新，最后回滚 B。
+1. 交替执行 [会话 A](demos/08_oracle/session_a.sql) 和 [会话 B](demos/08_oracle/session_b.sql) 的第 1 至 6 步。A 按升序更新三条订单，B 按降序更新三条发票。
+2. 第 7 步，A 请求发票 101 并等待。切换到 B 执行第 8 步，请求订单 103，形成循环等待。
+3. Oracle 检测到死锁并回滚其中一条语句。先在收到 `ORA-00060` 的会话执行 `ROLLBACK;`，再回滚解除阻塞的另一侧。
+4. 执行脚本的修复段。两个事务都按订单、发票的表序和表内 id 升序更新。A 先更新订单 101，B 在同一行等待。A 完成剩余更新并提交后，B 可继续，最后回滚 B。
 
 ## CUDA 测速
 
