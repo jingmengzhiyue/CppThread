@@ -517,12 +517,7 @@ html, body, #app {
 .instruction-list pre.slidev-code code { line-height: var(--instruction-row); }
 .slidev-layout .instruction-steps { margin: 12px 0 0; padding: 0; list-style: none; color: var(--focus); font: 700 14px var(--mono); }
 .slidev-layout .instruction-steps li { margin: 0; line-height: var(--instruction-row); }
-.interleave .signal-table { font-size: 17px; }
-.interleave .signal-table th:first-child { width: 60px; }
-.interleave .signal-table th:last-child { width: 78px; }
-.interleave .signal-table td:last-child { font-family: var(--mono); }
-.interleave .signal-table .lost td:last-child { color: var(--red); }
-.slidev-layout .interleave-result { margin: 16px 0 0; color: var(--red); }
+.slidev-layout .interleave-result { margin: 8px 0 0; color: var(--red); font-size: 15px; }
 .lock-result .code-led { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
 
 .wait-cycle { display: grid; grid-template-columns: auto 1fr auto; align-items: center; text-align: center; }

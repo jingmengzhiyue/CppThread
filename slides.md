@@ -285,13 +285,14 @@ int main() {
 
 ---
 class: interleave-page
+clicks: 6
 ---
 
 <div class="eyebrow">陷阱一 / 数据竞争</div>
 
 # 自增如何丢失
 
-<div class="lede">以这段汇编示意一次丢失更新。计数器从 42 开始，两个线程各执行一次 <code>counter++</code>。</div>
+<div class="lede">这段汇编把 <code>counter++</code> 拆成读、加、写三条指令。两个线程的指令可以交错执行。</div>
 
 <div class="split interleave">
 <div>
@@ -302,7 +303,7 @@ counter++;
 
 <div class="instruction-list">
 
-```asm {all|1|1-2|2-3|3}
+```asm {all|1|1|2|2|3|3}
 mov eax, DWORD PTR "counter"[rip]
 add eax, 1
 mov DWORD PTR "counter"[rip], eax
@@ -319,30 +320,26 @@ mov DWORD PTR "counter"[rip], eax
 </div>
 
 <div>
-<table class="signal-table" aria-label="两个线程的读、加、写顺序">
-  <thead><tr class="thead"><th scope="col">步骤</th><th scope="col">线程 A</th><th scope="col">线程 B</th><th scope="col">共享值</th></tr></thead>
-  <tbody>
-    <tr v-click="1"><td>1</td><td>读到 42</td><td>—</td><td>42</td></tr>
-    <tr v-click="2"><td>2</td><td>算出 43</td><td>也读到 42</td><td>42</td></tr>
-    <tr v-click="3"><td>3</td><td>写回 43</td><td>也算出 43</td><td>43</td></tr>
-    <tr v-click="4" class="lost"><td>4</td><td>完成</td><td>写回 43</td><td>43</td></tr>
-  </tbody>
-</table>
+<IncrementInterleave :step="$clicks" />
 
-<p v-click="4" class="interleave-result"><strong>这次交错使共享值从 42 变成 43。</strong><br>B 覆盖了 A 的写回。C++ 数据竞争属于未定义行为。</p>
+<p v-click="6" class="interleave-result"><strong>两次自增，共享值只从 42 变成 43。</strong><br>B 写回了同一个 43。C++ 数据竞争属于未定义行为。</p>
 </div>
 </div>
 
 <!--
-counter 加加看起来像一句话，机器却把它拆成读、加、写三步。把它想成两个人共用一块白板：先看旧数字，在心里加一，再写回去。只要两个人看的都是旧数字，就可能算出同一个答案。右边表格从 42 开始，我们一步一步走。
+看左边这次编译出来的三条机器指令。第一条把共享计数器读到寄存器，第二条在寄存器里加一，第三条才把结果写回内存。右图从上往下读，每点一次执行一条指令。共享值从 42 开始，两个线程各有自己的 eax。
 [click]
-第一步，A 读到 42，并把它放进自己的寄存器。注意，寄存器就像各自手里的草稿纸，不是共享白板。
+A 执行第一条 mov，把共享值 42 读进自己的 eax。
 [click]
-第二步，B 也读到 42，因为它还没有被修改；与此同时 A 已经算出 43。两个人手里的草稿都合法，问题出在依据都是旧值。
+B 在 A 写回之前也执行第一条 mov。共享值还是 42，所以 B 也读到 42。
 [click]
-第三步，A 把 43 写回共享值，B 也根据自己的 42 算出 43。现在请大家猜一下，B 最后写回的会是 44 还是 43？
+A 执行 add，自己的 eax 变成 43。上方的共享值仍是 42。
 [click]
-答案是 43。B 覆盖了 A 的写回，两次加法只让共享值增加一。这是丢失更新的一种典型交错；在 C++ 里，真正的数据竞争仍属于未定义行为，不能指望每次都按这张表发生。
+B 也执行 add，它的 eax 同样变成 43。两个线程都基于先前读到的 42 计算。
+[click]
+A 执行最后一条 mov，把 43 写回内存。共享值第一次发生变化。可以请大家猜一下，B 接着写回会得到多少。
+[click]
+B 把自己算好的 43 写回，共享值停在 43，两次自增只保留了一次更新。这是这段汇编的一种可能交错。C++ 程序一旦发生数据竞争，行为就是未定义的。
 -->
 
 ---
