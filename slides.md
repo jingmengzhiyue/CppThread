@@ -58,7 +58,15 @@ chapter: 1
 <p class="caption">动画采用简化调度模型，实际策略因操作系统而异。启用 SMT 时，一个物理核心可以提供多个逻辑 CPU。</p>
 
 <!--
-大家把逻辑 CPU 想成工位，把线程想成等待处理的任务。一个工位一次只处理一个任务，但可以在不同任务之间快速切换，这就是并发；有两个工位同时处理不同任务，才是并行。我先保持一个逻辑 CPU，大家看 T1 等待输入时会进入阻塞，工位可以交给别人。再切到两个逻辑 CPU，就能同时看到两个运行状态。动画是简化模型，真实调度器还会考虑优先级等因素。
+先把进程和线程分清。可以把进程想成一间有独立门牌的办公室，程序启动后，操作系统为这个运行实例提供独立的虚拟地址空间，并把文件句柄等资源归到它名下。线程则像办公室里的工作人员，是真正被操作系统调度、在 CPU 上执行指令的执行流。一个进程至少有一个线程，也可以同时有很多线程。
+
+同一进程里的线程共享代码、全局变量、堆和大部分进程资源，但每个线程有自己的栈、寄存器上下文、调度状态和线程局部存储。所以两个线程访问同一个全局对象，看到的是同一份数据；两个进程即使运行同一份程序，默认也各有自己的全局变量副本。线程切换的是执行上下文，不是整间办公室。
+
+这也带来通信方式的区别。线程像同一间办公室里协作，可以直接共享内存，速度通常较快，却必须用互斥锁、原子操作等方式同步，否则可能出现数据竞争。不同进程更像在不同办公室协作，通常通过管道、套接字、文件、消息队列或操作系统提供的共享内存来交换数据；即使使用共享内存，也仍然需要同步。一般来说，线程创建和上下文切换比进程更轻量，但具体成本取决于操作系统和硬件，绝不是免费。
+
+隔离性也是关键差别。一个线程出现严重内存错误，往往会让整个进程一起结束；进程之间的地址空间边界更清楚，一个进程崩溃通常不会直接破坏另一个进程的内存。还要注意，C++ 标准提供 std::thread、std::jthread 等线程设施，却没有统一的进程创建和管理接口，进程操作需要使用操作系统 API 或相应库。
+
+回到这张图，文档进程就是办公室，T1 到 T4 是里面的工作人员，逻辑 CPU 是工位。一个工位一次只执行一个线程，但可以在不同线程之间快速切换，这就是并发；两个工位同时执行不同线程，才是并行。我先保持一个逻辑 CPU，大家看 T1 等待输入时会进入阻塞，工位可以交给别人。再切到两个逻辑 CPU，就能同时看到两个运行状态。动画是简化模型，真实调度器还会考虑优先级等因素。
 -->
 
 ---
@@ -116,7 +124,27 @@ class: speedup-page
 
 # 双线程加速
 
-<div class="lede">对 1 亿项累加平方根，两种模式计算相同的区间。</div>
+<div class="speedup-problem">
+  <div class="problem-definition">
+    <span class="problem-label">计算目标 · 1 亿个平方根之和</span>
+    <div class="problem-formula">
+
+$S(lo, hi) = \sum_{i=lo}^{hi-1} \sqrt{i}, \qquad hi-lo = 10^8$
+
+</div>
+    <p>两种模式计算同一区间，并校验结果一致。</p>
+  </div>
+  <div class="problem-flow" aria-label="原始区间从中点切分，工作线程计算左半区间，主线程计算右半区间，join 后合并两份结果">
+    <div class="flow-node flow-source"><span>原始任务</span><strong>[lo, hi)</strong></div>
+    <span class="flow-arrow" aria-hidden="true">→</span>
+    <div class="flow-branches">
+      <div><span>工作线程 · left</span><strong>[lo, mid)</strong></div>
+      <div><span>主线程 · right</span><strong>[mid, hi)</strong></div>
+    </div>
+    <span class="flow-arrow" aria-hidden="true">→</span>
+    <div class="flow-node flow-result"><span>join 后合并</span><strong>left + right</strong></div>
+  </div>
+</div>
 
 <div class="split code-led">
 <div>
@@ -132,7 +160,7 @@ worker.join();
 double two = left + right;
 ```
 
-<div class="filepath">demos/02_speedup.cpp · demos/sum.hpp</div>
+<div class="filepath">demos/02_speedup.cpp</div>
 </div>
 
 <div class="benchmark-readout">
@@ -149,7 +177,7 @@ Sums agree (rel. tol. 1e-10)
 </div>
 
 <!--
-这里的一亿次计算像一条很长的传送带。单线程从头跑到尾，双线程则在中间切开：工作线程算左半边，主线程算右半边，最后用 join 等左侧完成再合并。join 不只是“等一下”，它还建立同步关系，所以主线程随后读取 left 是安全的。实测从 194.81 毫秒降到 99.81 毫秒，约 1.95 倍。没有完美两倍很正常，分工、调度和汇合本身也要花时间。
+公式里的 S 表示从 lo 到 hi-1 每个整数平方根的和，区间左闭右开，总共一亿项。这项计算像一条很长的传送带。单线程从头跑到尾，双线程则在中间切开：工作线程算左半边，主线程算右半边，最后用 join 等左侧完成再合并。join 不只是“等一下”，它还建立同步关系，所以主线程随后读取 left 是安全的。实测从 194.81 毫秒降到 99.81 毫秒，约 1.95 倍。没有完美两倍很正常，分工、调度和汇合本身也要花时间。
 -->
 
 ---
@@ -160,7 +188,7 @@ class: measurement
 
 # 双线程也会变慢
 
-<div class="lede">复用同一个求和函数，把每次任务缩到 8 项。</div>
+<div class="lede">沿用上一页的求和算法，把每次任务缩到 8 项。</div>
 
 <div class="split code-led">
 <div>
