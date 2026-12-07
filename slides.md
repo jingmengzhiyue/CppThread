@@ -2,10 +2,10 @@
 theme: default
 title: C++ 并发、陷阱与 GPU 编程
 transition: thread-shift
-colorSchema: light
+colorSchema: dark
 fonts:
   provider: none
-class: dark-page schedule-cover-page
+class: schedule-cover-page
 ---
 
 <div class="cover-composition">
@@ -23,7 +23,8 @@ class: dark-page schedule-cover-page
 <!--
 开场问：如果两个线程同时对一个数加一，最后一定会增加 2 吗？
 建议用时 20–25 分钟。先运行线程和 CPU 示例，随后运行计数与死锁，再切换到 Oracle、CUDA 和蒙特卡洛算法。
-动画上半部以单核心、固定时间片的轮转调度为例，三个就绪进程轮流运行。下半部的 GPU 把线程块分派给多个 SM（流式多处理器），不同 SM 可以并行执行。动画采用示意节奏。
+封面上半部用一个逻辑 CPU 示意固定时间片轮转。每个进程只画一个线程，三个就绪线程轮流运行。实际调度策略因操作系统而异。下半部的 GPU 把线程块分派给多个 SM（流式多处理器），不同 SM 可以并行执行。
+调度模型参考 https://learn.microsoft.com/en-us/windows/win32/procthread/about-processes-and-threads
 -->
 
 ---
@@ -59,6 +60,7 @@ chapter: 1
 先用一个逻辑 CPU。就绪线程可以运行，运行中的线程占用逻辑 CPU，阻塞线程要等事件完成才会重新就绪。指着 T1 看它等待输入、醒来，再次被调度的过程。
 切换到两个逻辑 CPU，比较同一时刻有几张线程卡处于运行态。逻辑 CPU 是操作系统分配线程的执行上下文。SMT 可以让同一个物理核心提供多个逻辑 CPU。
 动画使用简化的就绪队列和等待事件，实际操作系统有各自的调度策略。可点暂停停在某一帧，下一页再观察四个 C++ 线程的输出顺序。
+参考 https://learn.microsoft.com/en-us/windows/win32/procthread/about-processes-and-threads
 -->
 
 ---
@@ -75,7 +77,7 @@ class: thread-start
 
 <div>
 
-```cpp {all|10-11|2-6|all}
+```cpp {all|10-11|2-6|9-12}
 void print(int n) {
     std::mt19937 rng(std::random_device{}());
     std::uniform_int_distribution delay(1, 40);
@@ -99,14 +101,17 @@ int main() {
 4        3
 3        1
 1        4</code></pre>
-  <p v-click="2">随机等待改变输出顺序。<code>osyncstream</code> 让每行完整输出。</p>
-  <p v-click="3"><code>jthread</code> 离开作用域时等待仍可 join 的线程。</p>
+  <p v-click="2">每个线程把一行写入自己的 <code>osyncstream</code> 缓冲区，析构时整行提交到 <code>std::cout</code>，避免行内交错。</p>
+  <p v-click="3"><code>jthread</code> 析构时若仍可 <code>join()</code>，先请求协作式停止，再等待线程结束。</p>
 </div>
 </div>
 
 <!--
 运行 build/01_threads.exe 两次。幻灯片记录本机两次实跑。每次包含 1、2、3、4，输出顺序可以变化，也可能重复。
-先说明构造 jthread 后工作函数就有机会运行。即使只有一个核心，多次调度也可以得到不同的打印顺序。单凭顺序无法判断这些线程是否同时占用了不同核心。
+先说明构造 jthread 后工作函数就有机会运行。即使只有一个逻辑 CPU，随机等待和调度也会改变打印顺序。
+各线程都通过 osyncstream 向同一个 cout 缓冲区提交文本，因此各行不会相互穿插。析构先调用 request_stop()，再调用 join()。本例的 print 不接收 stop_token，会照常完成。
+jthread 析构参考 https://eel.is/c++draft/thread.jthread.cons
+同步输出参考 https://eel.is/c++draft/syncstream
 -->
 
 ---
@@ -136,19 +141,24 @@ double two = left + right;
 <div class="filepath">demos/02_speedup.cpp · demos/sum.hpp</div>
 </div>
 
+<div class="benchmark-readout">
+<p v-click="3">工作线程结束与 <code>join()</code> 成功返回同步，主线程随后可以读取工作线程写入的 <code>left</code>。</p>
 <div v-click="4">
   <pre class="terminal"><code>Terms per mode: 100000000
 Sums agree (rel. tol. 1e-10)
 1 thread:  194.81 ms
 2 threads: 99.81 ms
-Speedup:   1.95x</code></pre>
-  <p class="caption">Core Ultra 5 125H · GCC 16.2 · -O0<br>各测 7 次，分别取中位数</p>
+<b class="result">Speedup:   1.95x</b></code></pre>
+  <p class="caption">实测示例 · Core Ultra 5 125H · GCC 16.2 · -O0<br>各测 7 次，分别取中位数</p>
+</div>
 </div>
 </div>
 
 <!--
-运行 make 02。演示使用 -O0 关闭自动向量化等编译优化。sum(lo, hi) 逐项累加 sqrt(i)，区间包含 lo，排除 hi。工作线程负责前半段，主线程负责后半段，join 后才合并。
+运行 make 02。演示使用 -O0 关闭大部分编译优化。sum(lo, hi) 逐项累加 sqrt(i)，区间包含 lo，排除 hi。工作线程负责前半段，主线程负责后半段。工作线程结束与对应的 join() 成功返回同步，所以它对 left 的写入先行发生于主线程的读取。
 加速比为两种模式的中位耗时之比，双线程计时包含创建与等待。浮点加法的结合顺序不同，按 1e-10 相对容差校验。实测收益随可用核心和调度变化。
+join 同步参考 https://eel.is/c++draft/thread.jthread.mem
+GCC 优化选项参考 https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html
 -->
 
 ---
@@ -173,22 +183,25 @@ worker.join();
 ```
 
 <div class="filepath">demos/03_overhead.cpp · 分三批计时</div>
-<p v-click="2">双线程总耗时包含计算、创建与等待。空线程给出额外成本的量级。</p>
 </div>
 
+<div class="benchmark-readout">
 <div v-click="1">
   <pre class="terminal"><code>Terms per call: 8 | runs: 10000
 Batch sums agree (rel. tol. 1e-10)
 1 thread:     0.018 us/call
 2 threads:    287.531 us/call
-Empty + join: 248.139 us/call</code></pre>
-  <p class="caption">Core Ultra 5 125H · GCC 16.2 · -O0<br>各重复 10,000 次，折算为单次耗时</p>
+<b class="result">Empty + join: 248.139 us/call</b></code></pre>
+  <p class="caption">实测示例 · Core Ultra 5 125H · GCC 16.2 · -O0<br>各重复 10,000 次，折算为单次耗时</p>
+</div>
+<p v-click="2">双线程每次调用都启动一个新线程并等待它结束。空线程对照用来观察这类开销的量级。</p>
 </div>
 </div>
 
 <!--
 运行 build/03_overhead.exe。示意代码的三种写法实际上在三个独立的循环里测量。两组计算的每轮起点 lo 都不同，并累加结果供最后校验，让优化后的程序仍需完成计算。
 空线程对照测到的创建、调度和 join 会有波动，不能用一次相减精确扣除各项成本。
+GCC 优化选项参考 https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html
 -->
 
 ---
@@ -236,13 +249,15 @@ int main() {
 <div class="stack">
   <p v-click="1">按次数相加，预期得到 <code>200000</code>。</p>
   <pre v-click="2" class="terminal"><code>PS&gt; ./build/04_data_race.exe
-135106</code></pre>
-  <div v-click="3" class="note warn outcome-caption"><p>两个线程无同步地修改同一个普通变量，构成数据竞争。C++ 对此规定为<strong>未定义行为</strong>。</p></div>
+<b class="error">135106</b></code></pre>
+  <div v-click="3" class="note warn outcome-caption"><p><code>join()</code> 将各工作线程与主线程同步。两个工作线程对同一变量的冲突访问仍无同步，构成数据竞争，行为<strong>未定义</strong>。</p></div>
 </div>
 </div>
 
 <!--
 运行 build/04_data_race.exe 两三次。用 -O0 便于观察。下一页只演示一次丢失更新。循环里的自增反复发生竞争，实测差距可能大得多。即使某次刚好输出 200000，也不能证明程序正确。
+数据竞争参考 https://eel.is/c++draft/intro.races
+join 同步参考 https://eel.is/c++draft/thread.jthread.mem
 -->
 
 ---
@@ -253,7 +268,7 @@ class: interleave-page
 
 # 自增如何丢失
 
-<div class="lede">共享计数器从 42 开始，线程 A 和 B 各执行一次 <code>counter++</code>。</div>
+<div class="lede">以这段汇编示意一次丢失更新。计数器从 42 开始，两个线程各执行一次 <code>counter++</code>。</div>
 
 <div class="split interleave">
 <div>
@@ -291,7 +306,7 @@ mov DWORD PTR "counter"[rip], eax
   </tbody>
 </table>
 
-<p v-click="4" class="interleave-result"><strong>预期 <code>44</code>，示意结果 <code>43</code></strong><br>B 的写回覆盖了 A 的结果。</p>
+<p v-click="4" class="interleave-result"><strong>这次交错使共享值从 42 变成 43。</strong><br>B 覆盖了 A 的写回。C++ 数据竞争属于未定义行为。</p>
 </div>
 </div>
 
@@ -301,7 +316,8 @@ mov DWORD PTR "counter"[rip], eax
 [click] A 把共享值 42 读入自己的 eax。
 [click] B 也读到 42，随后 A 算出 43。
 [click] A 写回 43，B 再用自己保留的 42 算出 43。请听众猜最后一列。
-[click] B 写回 43，覆盖 A 的结果。两次加法都执行了，共享值却只增加 1。这个交错只用于说明丢失更新，C++ 数据竞争属于未定义行为。join 只让主线程等待，两个工作线程的自增仍可能交错。
+[click] B 写回 43，覆盖 A 的结果。两次加法都执行了，共享值却只增加 1。这是这段汇编下的一种交错。两个工作线程间的冲突访问仍需保护。
+数据竞争参考 https://eel.is/c++draft/intro.races
 -->
 
 ---
@@ -333,15 +349,18 @@ void add() {
 </div>
 
 <div class="stack">
-  <div v-click="1" class="note"><p>线程 A 持有 <code>counter_mutex</code> 时，线程 B 等待这把锁。任一时刻只有一个线程执行自增。</p></div>
+  <div v-click="1" class="note"><p>用同一把锁保护计数器的并发读写。每个线程先取得 <code>counter_mutex</code>，才能执行自增。</p></div>
   <pre v-click="2" class="terminal"><code>PS&gt; ./build/05_mutex.exe
-200000</code></pre>
+<b class="result">200000</b></code></pre>
 </div>
 </div>
 
 <!--
 运行 build/05_mutex.exe。程序也会自行校验最终结果。
 每次自增都加锁便于观察临界区，频繁争用这把锁会增加开销。
+主线程在两次 join() 返回后读取最终值，此时两个工作线程都已结束。如果只需更新独立计数器，也可以用 std::atomic<int> 执行原子自增。
+数据竞争参考 https://eel.is/c++draft/intro.races
+原子整数参考 https://eel.is/c++draft/atomics.types.int
 -->
 
 ---
@@ -366,7 +385,7 @@ class: abba-page
 <div class="split code-led">
 <div>
 
-```cpp {all|5-6|7-8|all}
+```cpp {all|5-6|8|all}
 std::mutex a, b;
 std::barrier<> both_locked(2);
 
@@ -385,7 +404,7 @@ void work(std::mutex& first, std::mutex& second) {
 
 <div v-click="2" class="stack">
   <div class="wait-cycle" aria-label="线程 A 等待线程 B 持有的 b，线程 B 等待线程 A 持有的 a">
-    <strong>A 持有 a</strong><span>等 b ⟶<br>⟵ 等 a</span><strong>B 持有 b</strong>
+    <strong>A 持有 a</strong><div class="wait-arrows"><span><i>等 b</i></span><span><i>等 a</i></span></div><strong>B 持有 b</strong>
   </div>
   <pre class="terminal"><code>B holds b, waits for a
 A holds a, waits for b</code></pre>
@@ -396,6 +415,7 @@ A holds a, waits for b</code></pre>
 <!--
 用独立终端运行 build/06_abba.exe。两条日志会立即刷新，顺序可能互换。程序随后卡住，用 Ctrl+C 结束。
 让听众沿两条箭头各读一遍。箭头从正在等待的线程指向持有所需锁的线程。普通程序即使没有屏障，也可能因调度形成同样的等待环。
+屏障参考 https://eel.is/c++draft/thread.barrier
 -->
 
 ---
@@ -434,12 +454,13 @@ void work(bool a_first) {
   <div v-click="1" class="note"><h2>排队等待一把锁</h2><p>一个线程持有 <code>both_mutex</code> 并完成两次修改，另一线程等待这把锁。</p></div>
   <pre v-click="2" class="terminal"><code>PS&gt; ./build/07_big_lock.exe
 A=2, B=2</code></pre>
-  <p v-click="3">代价是整个临界区串行执行。保留两把锁时，也可以统一加锁顺序，或使用 <code>std::scoped_lock</code> 一起获取。</p>
+  <p v-click="3">代价是整个临界区串行执行。保留两把锁时，所有相关路径都要遵守同一加锁顺序，也可以用 <code>std::scoped_lock</code> 成组获取。</p>
 </div>
 </div>
 
 <!--
 运行 build/07_big_lock.exe，程序校验结果后正常退出。两个线程通过不同的布尔参数选择更新顺序，并先获取同一把锁。
+多锁获取参考 https://eel.is/c++draft/thread.lock.scoped
 -->
 
 ---
@@ -466,15 +487,16 @@ class: oracle-page
   <tbody>
     <tr v-click><td>1</td><td>UPDATE id = 1</td><td>—</td><td>A 持有行 1</td></tr>
     <tr v-click><td>2</td><td>—</td><td>UPDATE id = 2</td><td>B 持有行 2</td></tr>
-    <tr v-click><td>3</td><td>UPDATE id = 2</td><td>—</td><td>A 等行 2</td></tr>
-    <tr v-click class="lost"><td>4</td><td>仍在等行 2</td><td>UPDATE id = 1</td><td>B 等行 1<br>ORA-00060</td></tr>
+    <tr v-click class="waiting"><td>3</td><td>UPDATE id = 2</td><td>—</td><td>A 等行 2</td></tr>
+    <tr v-click class="lost"><td>4</td><td>请求行 2</td><td>UPDATE id = 1</td><td>形成等待环<br><code>ORA-00060</code></td></tr>
   </tbody>
 </table>
 
 <p class="caption">demos/08_oracle/ · 关闭自动提交，按步骤执行单条 SQL。</p>
 
 <!--
-运行 demos/08_oracle/setup.sql 一次，再在两个独立连接中按 1、2、3、4 的顺序选中并执行单条 UPDATE。第 3 步阻塞时切换到 B。看到错误后先回滚报错会话解除阻塞，再回滚另一个会话。
+运行 demos/08_oracle/setup.sql 一次，再在两个独立连接中按 1、2、3、4 的顺序选中并执行单条 UPDATE。第 3 步阻塞时切换到 B。第 4 步形成等待环后，Oracle 让其中一条语句报 ORA-00060 并回滚该语句。先回滚报错会话的事务，等另一侧解除阻塞后再回滚另一侧。
+Oracle 死锁处理参考 https://docs.oracle.com/en/database/oracle/oracle-database/19/cncpt/data-concurrency-and-consistency.html
 -->
 
 ---
@@ -501,6 +523,7 @@ class: transaction-page
 <!--
 按 demos/08_oracle/ 的脚本注释和 README 复测统一更新顺序。事务失败后是否重试取决于业务语义。排查真实问题时查看 Oracle 的 trace 中记录的死锁图。
 参考 https://docs.oracle.com/en/error-help/db/ora-00060/
+语句级回滚参考 https://docs.oracle.com/en/database/oracle/oracle-database/19/cncpt/data-concurrency-and-consistency.html
 -->
 
 ---
@@ -601,13 +624,16 @@ class: timing-page
 </div>
 <div class="timing-notes">
   <div class="note"><h2>CPU 单线程 / 双线程</h2><p>计时到计算完成，双线程包含启动和等待。</p></div>
-  <div v-click="2" class="note"><h2>GPU 核函数 / 含传输</h2><p>两项均在分配显存和预热之后测量。用<strong>含传输耗时</strong>和 CPU 耗时比较整个任务。</p></div>
+  <div v-click="1" class="note"><h2>GPU 两种计时</h2><p>核函数耗时取同一流中核函数前后两个 CUDA 事件的时间差。</p><p v-click="2">含传输耗时用主机时钟，从上传 A、B 前计到 C 下载完成。</p></div>
 </div>
+<p v-click="2" class="caption">显存分配、预热与逐元素校验均在计时区间之外。设备端使用 <code>-G</code> 调试构建。</p>
 
 <!--
-在有 CUDA Toolkit 与 NVIDIA GPU 的机器上运行 build/09_cuda.exe，读出四项耗时。程序使用同一个默认流，结果下载会等待本次核函数完成。核函数启动是异步的，不能只测调用返回所用的时间。
-本演示使用朴素矩阵乘法，速度取决于 CPU、GPU、矩阵大小和传输开销。
-C++ 主机端和 CUDA 设备端均关闭编译优化，现场结果对应这套演示构建。
+在有 CUDA Toolkit 与 NVIDIA GPU 的机器上运行 build/09_cuda.exe，读出四项耗时。第一轮测量在默认流中记录两个事件，等待结束事件完成后读取时间差。第二轮在同一默认流中重新上传、启动和下载。设备到主机的 cudaMemcpy 返回时，C 已经复制完成。
+比较本例的 CPU 与 GPU 任务耗时时，使用含传输的时间。程序在两段 GPU 计时结束后逐元素校验三种结果。主机端用关闭优化的构建，设备端的 -G 生成设备调试信息，默认关闭设备优化。
+CUDA 事件计时参考 https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#timing
+CUDA 复制同步参考 https://docs.nvidia.com/cuda/cuda-runtime-api/api-sync-behavior.html
+nvcc 调试选项参考 https://docs.nvidia.com/cuda/cuda-compiler-driver-nvcc/index.html#device-debug-g
 -->
 
 ---
@@ -628,7 +654,7 @@ class: pi-sampling
   <text x="42" y="39">1</text><text x="42" y="224">0</text>
   <text x="237" y="237">1</text><text x="255" y="224">x</text><text x="52" y="23">y</text>
 </svg>
-<figcaption><span class="pi-inside">● 圆内</span><span class="pi-outside">● 圆外</span></figcaption>
+<figcaption><span class="pi-inside">● 圆内</span><span class="pi-outside">■ 圆外</span></figcaption>
 </figure>
 
 <div class="stack">
@@ -691,13 +717,15 @@ auto work = [&](int lane) {
 };
 ```
 
-<p v-click="3">单线程做 4 份，双线程各做 2 份，四线程各做 1 份。每份使用固定种子。</p>
+<p v-click="3">三种模式用相同种子和份量生成同一批样本。每个线程写入各自负责的计数槽位，主线程等工作线程结束后再合并。</p>
 </div>
 </div>
 
 <!--
-hits 用固定种子生成样本，把随机整数换算到 [0, 1)，再循环计数。每个检查点都划分为四份，三种模式使用完全相同的随机点。主线程负责 lane 0，等待工作线程结束后再合并计数。
-默认每 200 万点检查一次，每份 50 万点。累计至少 1600 万点才开始判定，连续 3 次绝对误差不超过 0.001 即达标，最多采样 6400 万点。
+hits 用固定种子生成样本，把随机整数换算到 [0, 1)，再循环计数。每个检查点都划分为四份。单线程做 4 份，双线程各做 2 份，四线程各做 1 份。主线程负责 lane 0，等待工作线程结束后再合并 counts。
+默认每 200 万点检查一次，每份 50 万点。
+随机数引擎参考 https://eel.is/c++draft/rand.predef
+join 同步参考 https://eel.is/c++draft/thread.jthread.mem
 -->
 
 ---
@@ -708,7 +736,7 @@ class: pi-result
 
 # 单线程、双线程、四线程耗时对比
 
-<pre class="terminal"><code>py -3.12 demos/10_plot_pi.py --run ./build/10_pi.exe</code></pre>
+<p class="caption"><code>make 10</code> · 实测示例 · Core Ultra 5 125H · GCC 16.2 · -O0<br>本次演示从 1600 万点起判定，连续 3 次绝对误差 ≤ 0.001 即达标并停止，最多采样 6400 万点。</p>
 
 <img class="pi-chart" src="/pi-convergence.png" alt="左图展示三种模式重合的采样曲线，中图叠加三条累计耗时曲线，右图用横条比较达标耗时和相对单线程的加速比。">
 
@@ -717,27 +745,10 @@ class: pi-result
 4 threads reached 20M | pi=3.141380 | 149.9 ms | 2.68x vs 1 thread</code></pre>
 
 <!--
-Python 直接启动 C++，每收到一个检查点就更新图表。默认演示约 20 秒，依次运行单线程、双线程和四线程。最后叠加三条耗时曲线，将图保存到 build/pi.png，窗口留到手动关闭。
+运行 make 10。Windows 上也可用 py -3.12 demos/10_plot_pi.py --run ./build/10_pi.exe。Python 直接启动 C++，每收到一个检查点就更新图表。默认演示约 20 秒，依次运行单线程、双线程和四线程。最后叠加三条耗时曲线，将图保存到 build/pi.png，窗口留到手动关闭。
 本页图像和终端摘要来自同一次本机实跑，Core Ultra 5 125H，GCC 16.2，-O0。三种模式分别累加各检查点的采样耗时，多线程计入启动、合并与等待。展示停顿另计。
 左图的三种模式复用相同样本，所以曲线重合。中图的圆圈标出首次达标。看右边横条，条越短，达标越快。加速比以单线程耗时为基准。到 6400 万点仍未达标时显示 limit。可用 --tol 调误差阈值，--batch 调检查间隔。自动验证加 --no-show。
--->
-
----
-class: dark-page closing-page
----
-
-<div class="eyebrow">回顾</div>
-
-# 并发三问
-
-<div class="takeaways">
-  <div class="note"><h2>谁会写同一份数据？</h2><p>可以划分写入范围。必须共享写入时，用同一把锁保护临界区。</p></div>
-  <div v-click class="note"><h2>会不会互相等待？</h2><p>画出等待关系，用统一的获取顺序或一把锁消除这个环。</p></div>
-  <div v-click class="note"><h2>实际快了多少？</h2><p>先检查计算结果，再比较同一工作量的耗时，并算上任务真正需要的传输。</p></div>
-</div>
-
-<!--
-重提开场问题。然后邀请听众指出自己代码里的一处共享写入或一段可拆分的独立计算。
+GCC 优化选项参考 https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html
 -->
 
 ---
@@ -773,3 +784,20 @@ class: resource-page
 </div>
 </div>
 
+---
+class: closing-page
+---
+
+<div class="eyebrow">回顾</div>
+
+# C++ 并发编程建议
+
+<div class="takeaways">
+  <div class="note"><h2>让线程各自处理一份数据</h2><p>能分开处理时，可以让每个线程负责一份，结束后再汇总。需要共享可变数据时，可以用同一把互斥锁保护相关读写。</p></div>
+  <div v-click class="note"><h2>给多把锁约定获取方式</h2><p>多处代码需要获取同一组锁时，可以约定统一的顺序，也可以用 <code>std::scoped_lock</code> 成组获取。</p></div>
+  <div v-click class="note"><h2>先校验，再比较耗时</h2><p>可以用相同输入和工作量测几轮，把实际需要的线程启动、等待和数据传输都算进去。</p></div>
+</div>
+
+<!--
+重提开场问题。然后邀请听众指出自己代码里的一处共享写入或一段可拆分的独立计算。
+-->

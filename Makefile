@@ -35,7 +35,7 @@ CPP_BINS := $(addprefix build/,$(addsuffix $(EXE),$(CPP_DEMOS)))
 	@echo Open two Oracle sessions and follow README.md.
 
 10:
-	$(PYTHON) demos/10_plot_pi.py --run ./$<  --tol 0.0001
+	$(PYTHON) demos/10_plot_pi.py --run ./$<
 
 $(CPP_BINS): build/%$(EXE): demos/%.cpp Makefile | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -O0 -Wall -Wextra -Wpedantic -pthread $< -o $@

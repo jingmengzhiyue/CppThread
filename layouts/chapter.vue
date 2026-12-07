@@ -5,7 +5,7 @@ const topics = ['线程与性能', '数据竞争', '线程死锁', 'Oracle 行�
 </script>
 
 <template>
-  <section class="slidev-layout dark-page chapter-page">
+  <section class="slidev-layout chapter-page">
     <div class="chapter-content">
       <div class="chapter-index">第 {{ frontmatter.chapter }} 章</div>
       <slot />

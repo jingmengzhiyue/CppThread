@@ -9,9 +9,9 @@ from threading import Thread
 
 
 MODES = {
-    "one": ("1 thread", "#873975", "--"),
-    "two": ("2 threads", "#246350", "-"),
-    "four": ("4 threads", "#a84e19", "-."),
+    "one": ("1 thread", "#b6a7ee", "--"),
+    "two": ("2 threads", "#83bdf0", "-"),
+    "four": ("4 threads", "#63d8cb", "-."),
 }
 
 
@@ -42,14 +42,19 @@ def main():
         matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    plt.rcParams.update({"font.size": 12})
+    ink = "#e6edf1"
+    surface = "#1b2631"
+    plt.rcParams.update({
+        "font.size": 12, "text.color": ink, "axes.labelcolor": ink,
+        "xtick.color": "#aab9c5", "ytick.color": "#aab9c5",
+        "axes.edgecolor": "#aab9c5", "grid.color": "#aab9c5",
+        "figure.facecolor": surface, "axes.facecolor": surface,
+        "legend.facecolor": "#111820", "legend.edgecolor": "#435564",
+    })
     fig, (samples, timing, comparison) = plt.subplots(
         1, 3, figsize=(15.5, 4.9), width_ratios=(1, 1.2, 0.85), layout="constrained",
     )
-    ink = "#182728"
-    fig.patch.set_facecolor("#f8f7f1")
     for ax in (samples, timing):
-        ax.set_facecolor("#f8f7f1")
         ax.axhline(math.pi, color=ink, linestyle=":", linewidth=1, label="True π")
         ax.grid(alpha=0.2)
         ax.set_ylabel("Estimated π")
@@ -67,7 +72,6 @@ def main():
                                      markersize=9, markerfacecolor="none", markeredgewidth=2)
     title = fig.suptitle("Waiting for the first checkpoint…" if args.run and not args.no_show else "")
     band = None
-    comparison.set_facecolor("#f8f7f1")
     comparison.set_axis_off()
     comparison.set_title("Time comparison", loc="left", fontweight="bold")
     waiting = comparison.text(0.05, 0.5, "Shown after all three runs", transform=comparison.transAxes)
@@ -77,7 +81,7 @@ def main():
         rows = series[active or "one"]
         points, pi, _, status, tol = rows[-1]
         if band is None:
-            band = [ax.axhspan(math.pi - tol, math.pi + tol, color="#dce9de",
+            band = [ax.axhspan(math.pi - tol, math.pi + tol, color="#24464a",
                                label="Tolerance band") for ax in (samples, timing)]
         sample_line.set_data([r[0] / 1e6 for r in rows], [r[1] for r in rows])
         sample_line.set_label(labels[active] if active else "Same samples (all modes)")

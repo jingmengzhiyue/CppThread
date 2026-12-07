@@ -174,11 +174,11 @@ watch(
 
 <style scoped>
 .thread-scheduling {
-  --wire: #efc56d;
+  --wire: var(--focus);
   padding: 16px 18px 20px;
   border-radius: 8px;
-  background: #172a2a;
-  color: #edf3ed;
+  background: var(--field);
+  color: var(--ink);
 }
 .thread-scheduling-header {
   display: flex;
@@ -196,17 +196,18 @@ watch(
 }
 .thread-scheduling-header button {
   padding: 2px 8px;
-  border: 1px solid #8da69b;
+  border: 1px solid var(--quiet);
   border-radius: 4px;
   font-size: 14px;
 }
 .thread-scheduling-header button[aria-pressed="true"] {
-  border-color: #b9d3c4;
-  background: #38594e;
-  color: #fff;
+  border-color: var(--focus);
+  background: var(--focus);
+  color: var(--terminal);
 }
 .thread-scheduling-header button:focus-visible {
   outline: 2px solid var(--wire);
+  outline-offset: 2px;
 }
 .thread-cards {
   display: grid;
@@ -218,30 +219,31 @@ watch(
   gap: 2px;
   margin-inline: 5px;
   padding: 7px 0;
-  border: 1px solid #6d8a80;
+  border: 1px solid var(--rule);
   border-radius: 5px;
-  background: #213c3a;
+  background: var(--terminal);
   font-size: 15px;
 }
 .thread-card b {
   font-family: var(--mono);
 }
 .thread-state {
-  color: #b9d3c4;
+  color: var(--quiet);
   font-size: 13px;
 }
 .thread-card[data-state="running"] {
   border-color: var(--wire);
-  background: #3d3522;
-  color: #ffe4ac;
+  background: var(--focus-wash);
+  color: var(--focus);
 }
 .thread-card[data-state="running"] .thread-state {
-  color: #ffe4ac;
+  color: var(--focus);
 }
 .thread-card[data-state="blocked"] {
   border-style: dashed;
-  background: #1c3030;
-  color: #b7c7be;
+  border-color: var(--wait);
+  background: var(--wait-wash);
+  color: var(--wait);
 }
 .thread-card[data-state="blocked"] .thread-state {
   color: inherit;
@@ -271,9 +273,9 @@ watch(
 }
 .thread-scheduler {
   padding: 7px 0;
-  border: 1px solid #9c854e;
+  border: 1px solid var(--rule);
   border-radius: 4px;
-  background: #3d3522;
+  background: var(--focus-wash);
   text-align: center;
   font-weight: 700;
 }
@@ -324,13 +326,13 @@ watch(
   translate: -1px 0;
 }
 .thread-cpu.is-idle {
-  border-color: #6d8a80;
+  border-color: var(--rule);
 }
 .thread-cpu.is-idle::before {
-  background: #6d8a80;
+  background: var(--rule);
 }
 .thread-cpu b {
   margin-left: 5px;
-  color: #ffe4ac;
+  color: var(--focus);
 }
 </style>

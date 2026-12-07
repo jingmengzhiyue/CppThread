@@ -7,9 +7,9 @@ const processes = ['P1', 'P2', 'P3']
     <section class="schedule-panel cpu-schedule">
       <h2>CPU <span>进程轮转</span></h2>
       <div class="schedule-labels" aria-hidden="true">
-        <span>就绪队列</span><span>单核心 · 时间片</span>
+        <span>就绪队列</span><span>单个逻辑 CPU · 简化时间片</span>
       </div>
-      <div class="cpu-lanes" role="img" aria-label="单核心轮转调度。P1、P2、P3 按顺序轮流运行，每次只有一个进程获得时间片">
+      <div class="cpu-lanes" role="img" aria-label="单个逻辑 CPU 上的简化轮转调度。P1、P2、P3 依次获得时间片，每个进程仅示意一个线程">
         <div v-for="(process, index) in processes" :key="process" class="cpu-lane"
              :style="{ '--turn': index * 2.4 + 's' }">
           <b class="process">{{ process }}</b>
@@ -42,25 +42,22 @@ const processes = ['P1', 'P2', 'P3']
 .schedule-cover {
   display: grid;
   padding: 2px 17px;
-  border: 1px solid #50756a;
   border-radius: 8px;
-  background: linear-gradient(145deg, #182b2b, #102322);
-  --panel-line: #50756a;
-  --muted: #b2c7bf;
+  background: var(--field);
+  --panel-line: var(--rule);
+  --signal: var(--focus);
 }
 .schedule-panel {
   padding: 13px 0;
 }
-.cpu-schedule { --signal: #fac779; }
 .gpu-schedule {
   border-top: 1px solid var(--panel-line);
-  --signal: #7befd3;
   --dispatch-slot: .72s;
   --dispatch-round: calc(8 * var(--dispatch-slot));
 }
 .schedule-panel h2 {
   margin: 0 0 5px;
-  color: var(--signal);
+  color: var(--ink);
   font: 700 22px/1 var(--mono);
 }
 .schedule-panel h2 span {
@@ -73,7 +70,7 @@ const processes = ['P1', 'P2', 'P3']
   display: flex;
   justify-content: space-between;
   padding-bottom: 4px;
-  color: var(--muted);
+  color: var(--quiet);
   font-size: 13px;
   letter-spacing: .08em;
 }
@@ -88,27 +85,26 @@ const processes = ['P1', 'P2', 'P3']
   display: grid;
   place-items: center;
   height: 25px;
-  border: 1px solid #6b6956;
-  background: #201f1a;
+  border: 1px solid var(--rule);
+  background: var(--terminal);
   color: var(--signal);
 }
-.process { font: 700 17px var(--mono); }
+.process { color: var(--quiet); font: 700 17px var(--mono); }
 .slice { position: relative; overflow: hidden; font-size: 14px; }
 .slice :is(.ready, .running) { position: relative; grid-area: 1 / 1; }
-.ready { color: var(--muted); }
-.slice i { position: absolute; inset: 0; transform-origin: left; background: #594727; }
+.ready { color: var(--wait); }
+.slice i { position: absolute; inset: 0; transform-origin: left; background: var(--focus-wash); }
 .cpu-trace {
   position: relative;
   height: 1px;
   margin-inline: 5px;
-  background: #827353;
+  background: var(--rule);
 }
 .cpu-trace i {
   position: absolute;
   inset: -1px 0;
   transform-origin: left;
   background: var(--signal);
-  box-shadow: 0 0 10px var(--signal);
 }
 .cpu-lane:first-child .ready,
 .cpu-lane:not(:first-child) :is(.cpu-trace i, .slice i, .running) { opacity: 0; }
@@ -124,7 +120,7 @@ const processes = ['P1', 'P2', 'P3']
   width: 22px;
   height: 16px;
   border: 1px solid var(--signal);
-  background: #26483f;
+  background: var(--focus-wash);
 }
 .dispatch-bus { position: relative; height: 1px; background: var(--panel-line); }
 .dispatch-bus::after {
@@ -134,7 +130,6 @@ const processes = ['P1', 'P2', 'P3']
   width: 13px;
   height: 3px;
   background: var(--signal);
-  box-shadow: 0 0 8px var(--signal);
   content: '';
 }
 .sm-array {
@@ -154,8 +149,8 @@ const processes = ['P1', 'P2', 'P3']
   display: grid;
   gap: 5px;
   padding: 6px;
-  border: 1px solid #46766b;
-  background: #16312e;
+  border: 1px solid var(--rule);
+  background: var(--terminal);
   color: var(--signal);
   /* Offset each SM by one dispatch slot. The bus pulse reaches the array 65% into that slot. */
   --dispatch: calc((var(--dispatch-order) - 8 + .65) * var(--dispatch-slot));
@@ -163,7 +158,7 @@ const processes = ['P1', 'P2', 'P3']
 .sm b { font: 700 13px/1 var(--mono); white-space: nowrap; }
 .sm-lanes {
   height: 23px;
-  background: repeating-linear-gradient(to bottom, #437a6c 0 4px, transparent 4px 10px);
+  background: repeating-linear-gradient(to bottom, var(--rule) 0 4px, transparent 4px 10px);
 }
 .sm-lanes::after {
   display: block;
@@ -212,8 +207,8 @@ const processes = ['P1', 'P2', 'P3']
   82%, 100% { opacity: 1; }
 }
 @keyframes pulse-sm {
-  0%, 61%, 100% { border-color: #46766b; background: #16312e; }
-  10%, 47% { border-color: var(--signal); background: #20433b; }
+  0%, 61%, 100% { border-color: var(--rule); background: var(--terminal); }
+  10%, 47% { border-color: var(--signal); background: var(--focus-wash); }
 }
 @keyframes run-block {
   0%, 6% { transform: scaleX(0); opacity: .9; }
