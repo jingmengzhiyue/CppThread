@@ -175,9 +175,11 @@ watch(
 <style scoped>
 .thread-scheduling {
   --wire: var(--focus);
-  padding: 16px 18px 20px;
-  border-radius: 8px;
-  background: var(--field);
+  padding: 18px 18px 20px;
+  border: 1px solid color-mix(in oklab, var(--focus) 20%, var(--rule));
+  border-radius: 16px;
+  background: linear-gradient(145deg, oklch(25% 0.038 225 / .96), oklch(18% 0.028 240 / .96));
+  box-shadow: 0 20px 48px oklch(5% 0.025 250 / .24), inset 0 1px oklch(95% 0.02 190 / .05);
   color: var(--ink);
 }
 .thread-scheduling-header {
@@ -195,15 +197,20 @@ watch(
   gap: 12px;
 }
 .thread-scheduling-header button {
-  padding: 2px 8px;
-  border: 1px solid var(--quiet);
-  border-radius: 4px;
-  font-size: 14px;
+  padding: 3px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--terminal);
+  color: var(--quiet);
+  font-size: 12px;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
 }
+.thread-scheduling-header button:hover { border-color: var(--focus); color: var(--ink); }
 .thread-scheduling-header button[aria-pressed="true"] {
   border-color: var(--focus);
   background: var(--focus);
   color: var(--terminal);
+  box-shadow: 0 0 16px oklch(85% 0.135 175 / .12);
 }
 .thread-scheduling-header button:focus-visible {
   outline: 2px solid var(--wire);
@@ -212,17 +219,19 @@ watch(
 .thread-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 .thread-card {
   display: grid;
   justify-items: center;
   gap: 2px;
-  margin-inline: 5px;
-  padding: 7px 0;
+  padding: 8px 0;
   border: 1px solid var(--rule);
-  border-radius: 5px;
+  border-radius: 8px;
   background: var(--terminal);
-  font-size: 15px;
+  box-shadow: inset 0 1px oklch(95% 0.02 190 / .035);
+  font-size: 14px;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
 }
 .thread-card b {
   font-family: var(--mono);
@@ -272,12 +281,15 @@ watch(
   translate: -1px 0;
 }
 .thread-scheduler {
-  padding: 7px 0;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: var(--focus-wash);
+  padding: 8px 0;
+  border: 1px solid color-mix(in oklab, var(--focus) 40%, var(--rule));
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--focus-wash), oklch(25% 0.05 200 / .8), var(--focus-wash));
+  color: var(--ink);
   text-align: center;
+  font-size: 15px;
   font-weight: 700;
+  letter-spacing: .02em;
 }
 .thread-wire {
   width: 2px;
@@ -309,11 +321,12 @@ watch(
 .thread-cpu {
   position: relative;
   margin-inline: 6px;
-  padding: 6px 9px;
+  padding: 7px 10px;
   border: 1px solid var(--wire);
-  border-radius: 4px;
+  border-radius: 8px;
+  background: var(--terminal);
   text-align: center;
-  font-size: 15px;
+  font-size: 14px;
 }
 .thread-cpu::before {
   content: "";

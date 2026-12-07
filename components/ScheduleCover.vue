@@ -40,60 +40,82 @@ const processes = ['P1', 'P2', 'P3']
 
 <style scoped>
 .schedule-cover {
+  position: relative;
   display: grid;
-  padding: 2px 17px;
-  border-radius: 8px;
-  background: var(--field);
+  overflow: hidden;
+  padding: 18px 20px;
+  border: 1px solid color-mix(in oklab, var(--focus) 24%, var(--rule));
+  border-radius: 20px;
+  background: linear-gradient(145deg, oklch(25% 0.038 220 / .94), oklch(17% 0.028 240 / .96));
+  box-shadow: 0 28px 70px oklch(5% 0.025 250 / .38), inset 0 1px oklch(95% 0.02 190 / .06);
   --panel-line: var(--rule);
   --signal: var(--focus);
+  --signal-wash: var(--focus-wash);
+}
+.schedule-cover::before {
+  position: absolute;
+  top: 0;
+  right: 24px;
+  left: 24px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--focus), var(--cyan), transparent);
+  content: "";
 }
 .schedule-panel {
-  padding: 13px 0;
+  padding: 14px 2px;
+}
+.cpu-schedule {
+  --signal: var(--wait);
+  --signal-wash: var(--wait-wash);
 }
 .gpu-schedule {
+  margin-top: 8px;
+  padding-top: 20px;
   border-top: 1px solid var(--panel-line);
   --dispatch-slot: .72s;
   --dispatch-round: calc(8 * var(--dispatch-slot));
 }
 .schedule-panel h2 {
-  margin: 0 0 5px;
-  color: var(--ink);
-  font: 700 22px/1 var(--mono);
+  margin: 0 0 8px;
+  color: var(--signal);
+  font: 700 21px/1 var(--mono);
+  letter-spacing: -.02em;
 }
 .schedule-panel h2 span {
-  margin-left: 8px;
+  margin-left: 10px;
   color: var(--ink);
-  font: 600 16px/1 var(--sans);
-  letter-spacing: .06em;
+  font: 600 15px/1 var(--sans);
+  letter-spacing: .04em;
 }
 .schedule-labels {
   display: flex;
   justify-content: space-between;
-  padding-bottom: 4px;
+  padding-bottom: 7px;
   color: var(--quiet);
-  font-size: 13px;
-  letter-spacing: .08em;
+  font: 11px var(--mono);
+  letter-spacing: .04em;
 }
-.cpu-lanes { display: grid; gap: 5px; }
+.cpu-lanes { display: grid; gap: 7px; }
 .cpu-lane {
   display: grid;
-  grid-template-columns: 61px minmax(0, 1fr) 92px;
+  grid-template-columns: 58px minmax(0, 1fr) 90px;
   align-items: center;
   --cycle: 7.2s;
 }
 .process, .slice {
   display: grid;
   place-items: center;
-  height: 25px;
+  height: 27px;
   border: 1px solid var(--rule);
+  border-radius: 6px;
   background: var(--terminal);
   color: var(--signal);
 }
-.process { color: var(--quiet); font: 700 17px var(--mono); }
-.slice { position: relative; overflow: hidden; font-size: 14px; }
+.process { color: var(--signal); font: 700 16px var(--mono); }
+.slice { position: relative; overflow: hidden; font-size: 13px; }
 .slice :is(.ready, .running) { position: relative; grid-area: 1 / 1; }
 .ready { color: var(--wait); }
-.slice i { position: absolute; inset: 0; transform-origin: left; background: var(--focus-wash); }
+.slice i { position: absolute; inset: 0; transform-origin: left; background: var(--signal-wash); }
 .cpu-trace {
   position: relative;
   height: 1px;
@@ -120,7 +142,8 @@ const processes = ['P1', 'P2', 'P3']
   width: 22px;
   height: 16px;
   border: 1px solid var(--signal);
-  background: var(--focus-wash);
+  border-radius: 4px;
+  background: var(--signal-wash);
 }
 .dispatch-bus { position: relative; height: 1px; background: var(--panel-line); }
 .dispatch-bus::after {
@@ -147,10 +170,12 @@ const processes = ['P1', 'P2', 'P3']
 }
 .sm {
   display: grid;
-  gap: 5px;
-  padding: 6px;
+  gap: 6px;
+  padding: 7px;
   border: 1px solid var(--rule);
+  border-radius: 7px;
   background: var(--terminal);
+  box-shadow: inset 0 1px oklch(95% 0.02 190 / .035);
   color: var(--signal);
   /* Offset each SM by one dispatch slot. The bus pulse reaches the array 65% into that slot. */
   --dispatch: calc((var(--dispatch-order) - 8 + .65) * var(--dispatch-slot));
@@ -208,7 +233,7 @@ const processes = ['P1', 'P2', 'P3']
 }
 @keyframes pulse-sm {
   0%, 61%, 100% { border-color: var(--rule); background: var(--terminal); }
-  10%, 47% { border-color: var(--signal); background: var(--focus-wash); }
+  10%, 47% { border-color: var(--signal); background: var(--signal-wash); }
 }
 @keyframes run-block {
   0%, 6% { transform: scaleX(0); opacity: .9; }

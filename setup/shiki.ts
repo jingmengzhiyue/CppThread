@@ -6,10 +6,10 @@ export default defineShikiSetup(() => ({
     dark: 'github-dark-high-contrast',
   },
   colorReplacements: {
-    '#ff9492': '#a9c7fe',  // keywords and operators
-    '#ffb757': '#aad9d5',  // names
-    '#bdc4cc': '#aab9c5',  // comments
-    '#ffb1af': '#ff9588',  // invalid tokens
+    '#ff9492': '#7dd3fc',
+    '#ffb757': '#5eead4',
+    '#bdc4cc': '#718096',
+    '#ffb1af': '#fb7185',
   },
 }))
 
