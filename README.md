@@ -6,26 +6,51 @@
 
 第一章在「启动线程」前用简化模型演示线程的就绪、运行、阻塞与唤醒。可切换一个或两个逻辑 CPU，并暂停讲解。动画布局参考 [Core Dumped 的《Threads On Multicore Systems》](https://www.youtube.com/watch?v=5sw9XJokAqw&t=84s)。
 
-## 打开演示
+## 克隆并启动幻灯片
 
-建议使用 Node.js 22.12 或更新版本。
+先安装 Git 和 Node.js 22.22.0 或更新版本（包含 npm）。浏览幻灯片只需要这些工具，C++、Python、CUDA 和 Oracle 按下面的示例单独准备。
+
+### Windows PowerShell
 
 ```powershell
+git --version
+node --version
+npm.cmd --version
+git clone https://github.com/jingmengzhiyue/CppThread.git
+cd CppThread
 npm.cmd ci
 npm.cmd run dev
 ```
 
-打开终端显示的网址。按 **→** 逐步播放，按 **←** 回退。通过底部工具栏打开演讲者视图查看逐页备注。静态构建使用 `npm.cmd run build`，输出到 `dist/`。在 macOS 或 Linux 上将 `npm.cmd` 改为 `npm`。
+### macOS / Linux
+
+```bash
+git --version
+node --version
+npm --version
+git clone https://github.com/jingmengzhiyue/CppThread.git
+cd CppThread
+npm ci
+npm run dev
+```
+
+`npm ci` 按 `package-lock.json` 安装依赖。拉取更新后，如果锁文件有变化，重新执行 `npm ci`（PowerShell 中用 `npm.cmd ci`）。
+
+保持终端运行，用浏览器打开终端显示的本地网址，默认是 `http://localhost:3030/`。按 **→** 逐步播放，按 **←** 回退。通过底部工具栏打开演讲者视图查看逐页备注。返回终端按 **Ctrl+C** 停止服务。
+
+要生成可部署到静态网站的文件，在项目根目录运行 `npm.cmd run build`（PowerShell）或 `npm run build`（macOS / Linux），输出在 `dist/`。
 
 ## 编译 CPU 示例
 
-使用 GNU Make 时，在项目根目录按编号运行。例如下面的命令会编译并执行第一个 Demo。源码或依赖更新时会重新编译。
+在项目根目录运行下面的命令。需要支持 C++20 的 GCC 和 GNU Make。Windows 可使用 MSYS2 UCRT64 提供的 GCC 和 `mingw32-make`，并将 MSYS2 安装目录下的 `ucrt64/bin` 加到 `PATH`。Linux 可通过发行版的包管理器安装 GCC 和 GNU Make。
 
 ```powershell
+g++ --version
+make --version
 make 01
 ```
 
-`make 02` 到 `make 07` 同样直接运行对应示例。`make 08` 提示打开 Oracle 双会话步骤，`make 09` 使用 CUDA Toolkit，`make 10` 启动 π 实时绘图。Windows 上如果 GNU Make 的可执行文件叫 `mingw32-make`，可直接用 `mingw32-make 01`。
+Windows 上如果 GNU Make 的可执行文件叫 `mingw32-make`，用 `mingw32-make --version` 检查安装，再运行 `mingw32-make 01`。示例 01 会打印 1、2、3、4，顺序由线程调度决定。`make 02` 到 `make 07` 同样编译并运行对应示例。示例 08、09、10 的专用依赖和运行命令见下文。
 
 CPU Demo 统一用 `-O0` 编译，方便观察源代码对应的计算与线程开销。以下命令使用 PowerShell 和支持 C++20 的 g++，需要标准库支持 `std::jthread`、`std::barrier` 与 `std::osyncstream`。
 
@@ -83,7 +108,13 @@ nvcc -std=c++20 -Xcompiler=/Od -G demos/09_cuda.cu -o build/09_cuda.exe
 ./build/09_cuda.exe
 ```
 
-Linux 用 `nvcc -std=c++20 -O0 -Xcompiler=-pthread -G demos/09_cuda.cu -o build/09_cuda` 编译。若机器的 GPU 架构需要显式指定，按 Toolkit 支持的目标设置 `-arch=sm_XX`。
+Linux 在项目根目录运行以下命令。若机器的 GPU 架构需要显式指定，按 Toolkit 支持的目标设置 `-arch=sm_XX`。
+
+```bash
+mkdir -p build
+nvcc -std=c++20 -O0 -Xcompiler=-pthread -G demos/09_cuda.cu -o build/09_cuda
+./build/09_cuda
+```
 
 Windows 用 `/Od`，Linux 用 `-O0` 关闭主机端优化。两者都用 `-G` 关闭设备端优化，演示中的 GPU 耗时采用这套构建配置。
 
@@ -91,20 +122,31 @@ Windows 用 `/Od`，Linux 用 `-O0` 关闭主机端优化。两者都用 `-G` �
 
 ## 蒙特卡洛算法
 
-安装 Python 3.12 后，用同一个解释器安装 Matplotlib。在 Windows PowerShell 中运行以下命令。
+安装 Python 3.12，并准备「编译 CPU 示例」一节所需的 GCC。在项目根目录创建 Python 虚拟环境，把 Matplotlib 安装到该环境中，再编译和运行示例。
 
 ```powershell
-py -3.12 -m pip install matplotlib
-py -3.12 demos/10_plot_pi.py --run ./build/10_pi.exe
+py -3.12 -m venv build/pi-venv
+./build/pi-venv/Scripts/python.exe -m pip install matplotlib
+g++ -std=c++20 -O0 -pthread demos/10_pi.cpp -o build/10_pi.exe
+./build/pi-venv/Scripts/python.exe demos/10_plot_pi.py --run ./build/10_pi.exe
 ```
 
-Python 直接启动 C++，每收到一个检查点就更新窗口。默认约 20 秒，依次演示单线程、双线程和四线程。最后叠加三条采样耗时曲线，横条显示达标耗时和相对单线程的加速比。完整图保存到 `build/pi.png`，窗口会留到手动关闭。采样耗时包含创建线程、等待与合并，展示间隔另计。Unix shell 中使用 `python3.12` 和对应的可执行文件名。
+Linux 使用以下命令。
+
+```bash
+python3.12 -m venv build/pi-venv
+./build/pi-venv/bin/python -m pip install matplotlib
+g++ -std=c++20 -O0 -pthread demos/10_pi.cpp -o build/10_pi
+./build/pi-venv/bin/python demos/10_plot_pi.py --run ./build/10_pi
+```
+
+Python 直接启动 C++，每收到一个检查点就更新窗口。默认约 20 秒，依次演示单线程、双线程和四线程。最后叠加三条采样耗时曲线，横条显示达标耗时和相对单线程的加速比。完整图保存到 `build/pi.png`，窗口会留到手动关闭。采样耗时包含创建线程、等待与合并，展示间隔另计。
 
 默认每 200 万点检查一次，每次采样分成四份。单线程顺序做四份，双线程各做两份，四线程各做一份。三种模式对每一份都使用相同的种子与点数。累计至少 1,600 万点后，连续 3 次落在 π ± 0.001 内即达标。到 6,400 万点仍未达标时显示 `limit`，横条显示截至上限的累计采样时间。
 
 用 `--tol` 设置正数绝对误差阈值，用 `--batch` 设置检查间隔的一半（1 到 32,000,000，默认 1,000,000）。实时演示时，把这些参数加在可执行文件名之后。最后一次检查可以缩短间隔以恰好达到上限。自动验证可用管道和 `--no-show` 直接保存图片。以下命令复测采样上限。
 
 ```powershell
-./build/10_pi.exe --tol 1e-12 --batch 3000000 | py -3.12 demos/10_plot_pi.py --out build/pi-limit.png --no-show
+./build/10_pi.exe --tol 1e-12 --batch 3000000 | ./build/pi-venv/Scripts/python.exe demos/10_plot_pi.py --out build/pi-limit.png --no-show
 ```
 
