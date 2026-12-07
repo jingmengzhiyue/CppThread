@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useIsSlideActive, useNav } from '@slidev/client'
 
 const props = defineProps<{ step: number }>()
 
@@ -13,10 +14,45 @@ const updates = [
 const update = computed(() => updates[Math.min(props.step, updates.length) - 1])
 const waiting = computed(() => props.step >= 3)
 const deadlocked = computed(() => props.step >= updates.length)
+const active = useIsSlideActive()
+const { go, next, prev, currentSlideNo } = useNav()
+const playing = ref(false)
+
+async function togglePlayback() {
+  if (!playing.value && (!props.step || deadlocked.value))
+    await go(currentSlideNo.value, 1)
+  playing.value = !playing.value
+}
+
+watch([playing, active, () => props.step], ([play, visible, step], _, cleanup) => {
+  if (!visible || step >= updates.length) playing.value = false
+  if (!play || !visible || step >= updates.length) return
+  const timer = setTimeout(() => {
+    go(currentSlideNo.value, step + 1)
+    if (step + 1 === updates.length) playing.value = false
+  }, 1800)
+  cleanup(() => clearTimeout(timer))
+})
 </script>
 
 <template>
   <div class="oracle-flow">
+    <div class="order-map" aria-label="两个事务按相反的 id 顺序更新相同行">
+      <div v-for="(session, index) in ['A', 'B']" :key="session" class="order-lane"
+        :class="{ descending: index, executing: update?.session === session }">
+        <strong>{{ session }} · {{ index ? '递减' : '递增' }}</strong>
+        <span>行 1</span>
+        <div class="order-path" :key="step" :class="{ moving: !step || update?.session === session }">
+          <i aria-hidden="true"></i>
+        </div>
+        <span>行 2</span>
+      </div>
+      <button type="button" @click.stop="togglePlayback"
+        @keydown.right.stop.prevent="playing = false; next()"
+        @keydown.left.stop.prevent="playing = false; prev()">
+        {{ playing ? '暂停演示' : deadlocked ? '重播动画' : '播放动画' }}
+      </button>
+    </div>
     <section class="oracle-sql" aria-label="当前执行的 SQL">
       <div class="sql-heading">
         <span>更新语句</span>
@@ -63,7 +99,9 @@ const deadlocked = computed(() => props.step >= updates.length)
           <span>Oracle 回滚其中一条语句。</span>
         </template>
         <span v-else-if="waiting">A 保留行 1 的锁，等 B 释放行 2。</span>
-        <span v-else>两个会话分别开启事务，持有的行锁随步骤显示。</span>
+        <span v-else-if="step === 2">双方各持一把行锁，下一条 UPDATE 都要访问对方持有的行。</span>
+        <span v-else-if="step === 1">A 已更新行 1，事务尚未提交。</span>
+        <span v-else>两个事务将更新相同的两行。</span>
       </div>
     </section>
   </div>
@@ -74,8 +112,50 @@ const deadlocked = computed(() => props.step >= updates.length)
   display: grid;
   grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
   align-items: start;
-  gap: 24px;
+  gap: 12px 24px;
 }
+.order-map {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 28px;
+}
+.order-lane {
+  grid-column: 1;
+  display: grid;
+  grid-template-columns: 85px auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  color: var(--focus);
+  font-size: 15px;
+}
+.order-lane.descending { color: var(--cyan); }
+.order-lane.executing strong { text-decoration: underline; text-underline-offset: 4px; }
+.order-path { position: relative; height: 2px; background: currentColor; }
+.order-path::after {
+  content: ''; position: absolute; right: 0; top: -3px; width: 8px; height: 8px;
+  border-right: 2px solid; border-top: 2px solid; transform: rotate(45deg);
+}
+.descending .order-path { transform: scaleX(-1); }
+.order-path i { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .order-path.moving i {
+    display: block; position: absolute; top: -4px; width: 10px; height: 10px;
+    border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor;
+    animation: travel-order 1.65s ease-in-out infinite;
+  }
+}
+@keyframes travel-order {
+  0% { left: 0; opacity: 0; }
+  12%, 85% { opacity: 1; }
+  100% { left: calc(100% - 10px); opacity: 0; }
+}
+.order-map button {
+  grid-column: 2; grid-row: 1 / 3; padding: 5px 12px; border: 1px solid var(--rule);
+  border-radius: 6px; color: var(--ink); background: var(--field); cursor: pointer;
+}
+.order-lane.executing .order-path.moving i { animation-iteration-count: 1; }
 .oracle-sql, .lock-flow {
   padding: 15px;
   border: 1px solid var(--rule);
