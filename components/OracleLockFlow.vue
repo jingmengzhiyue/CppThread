@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useIsSlideActive, useNav } from '@slidev/client'
+import { computed } from 'vue'
+import { useNav } from '@slidev/client'
 
 const props = defineProps<{ step: number }>()
 
@@ -9,76 +9,69 @@ const tables = [
   { name: 'demo_invoices', label: '发票' },
 ]
 const records = tables.flatMap(table => [101, 102, 103].map(id => ({ ...table, id })))
-const lockStep = records.length + 2
-const solutionStep = lockStep + 1
-const solution = computed(() => props.step >= solutionStep)
-const deadlocked = computed(() => props.step === lockStep)
-const session = computed(() => props.step % 2 ? 'A' : 'B')
+const lanes = ['A', 'B'] as const
+type Lane = typeof lanes[number]
 
-// A visits the list from the top. B visits the same list from the bottom.
-function position(lane: string) {
-  return lane === 'A'
-    ? Math.ceil(props.step / 2) - 1
-    : records.length - Math.floor(props.step / 2)
-}
-
-const target = computed(() => records[solution.value ? 0 : position(session.value)])
-function cell(lane: string, index: number) {
-  if (solution.value) return index === 0 ? (lane === 'A' ? '持锁' : '等待 A') : ''
-  const cursor = position(lane)
-  if (lane === 'A' ? index > cursor : index < cursor) return ''
-  const blocked = lane === 'A' ? index >= records.length / 2 : index < records.length / 2
-  if (blocked) return deadlocked.value ? '死锁 · 停住' : '等待对方'
-  return '持锁'
-}
-const active = useIsSlideActive()
-const { go, next, prev, currentSlideNo } = useNav()
-const playing = ref(false)
-
-async function togglePlayback() {
-  if (!playing.value && (!props.step || solution.value))
-    await go(currentSlideNo.value, 1)
-  playing.value = !playing.value
-}
-
-watch([playing, active, () => props.step], ([play, visible, step], _, cleanup) => {
-  if (!visible || step >= solutionStep) playing.value = false
-  if (!play || !visible || step >= solutionStep) return
-  const timer = setTimeout(() => {
-    go(currentSlideNo.value, step + 1)
-    if (step + 1 === solutionStep) playing.value = false
-  }, step === lockStep ? 3800 : 1600)
-  cleanup(() => clearTimeout(timer))
+// This schedule stops when both sessions have issued their first blocked UPDATE.
+const schedule = records.slice(0, 4).flatMap((_, index) => [
+  { lane: 'A' as const, row: index },
+  { lane: 'B' as const, row: records.length - 1 - index },
+])
+const state = computed(() => {
+  const owners: (Lane | undefined)[] = Array(records.length).fill(undefined)
+  const requests = { A: -1, B: -1 }
+  const waitsFor: Partial<Record<Lane, Lane>> = {}
+  for (const { lane, row } of schedule.slice(0, props.step)) {
+    requests[lane] = row
+    const owner = owners[row]
+    if (owner && owner !== lane) waitsFor[lane] = owner
+    else owners[row] = lane
+  }
+  return { owners, requests, waitsFor }
 })
+const update = computed(() => schedule[Math.min(props.step, schedule.length) - 1])
+const target = computed(() => update.value && records[update.value.row])
+const deadlocked = computed(() => state.value.waitsFor.A === 'B' && state.value.waitsFor.B === 'A')
+const handled = computed(() => props.step > schedule.length)
+const { go, next, prev, currentSlideNo } = useNav()
+
+function advance() {
+  if (handled.value) return go(currentSlideNo.value, 0)
+  return next()
+}
+
+function cell(lane: Lane, row: number) {
+  const { owners, requests, waitsFor } = state.value
+  if (owners[row] === lane) return '持锁'
+  if (requests[lane] === row && waitsFor[lane]) return '等待 ' + waitsFor[lane]
+  return ''
+}
 </script>
 
 <template>
   <div class="oracle-demo">
-    <section class="tracks" :class="{ deadlocked }" aria-label="订单和发票记录的加锁顺序">
-      <strong>A ↓ 递增</strong><strong>目标记录</strong><strong>{{ solution ? 'B ↓ 递增' : 'B ↑ 递减' }}</strong>
+    <section class="tracks" :class="{ deadlocked, alarming: deadlocked && !handled }" aria-label="订单和发票记录的加锁顺序">
+      <strong>A ↓ 递增</strong><strong>{{ handled ? '死锁快照' : '目标记录' }}</strong><strong>B ↑ 递减</strong>
       <template v-for="(row, i) in records" :key="row.name + row.id">
-        <div v-for="lane in ['A', 'row', 'B']" :key="lane"
-          :class="['track-cell', { boundary: i === 3, resource: lane === 'row',
-            held: lane !== 'row' && cell(lane, i) === '持锁',
-            blocked: lane !== 'row' && cell(lane, i) && cell(lane, i) !== '持锁' }]">
-          {{ lane === 'row' ? row.label + ' ' + row.id : cell(lane, i) }}
-        </div>
+        <div class="track-cell" :class="{ boundary: i === 3, held: state.owners[i] === 'A', blocked: state.requests.A === i && state.waitsFor.A }">{{ cell('A', i) }}</div>
+        <div class="track-cell resource" :class="{ boundary: i === 3 }">{{ row.label }} {{ row.id }}</div>
+        <div class="track-cell" :class="{ boundary: i === 3, held: state.owners[i] === 'B', blocked: state.requests.B === i && state.waitsFor.B }">{{ cell('B', i) }}</div>
       </template>
-      <div v-for="lane in ['A', 'B']" :key="lane" class="cursor"
+      <div v-for="lane in lanes" :key="lane" class="cursor"
         :class="{ right: lane === 'B', stopped: deadlocked }"
-        :style="{ '--position': solution ? 0 : position(lane), opacity: step >= (lane === 'A' ? 1 : 2) ? 1 : 0 }"></div>
+        :style="{ '--position': Math.max(0, state.requests[lane]), opacity: state.requests[lane] >= 0 ? 1 : 0 }"></div>
     </section>
 
     <section class="detail" aria-live="polite">
-      <header><strong>{{ solution ? '修复 · 统一顺序' : step ? '会话 ' + session + ' · 第 ' + step + ' 步' : '批量更新 · 关闭自动提交' }}</strong>
-        <button type="button" @click.stop="togglePlayback" @keydown.right.stop.prevent="playing = false; next()" @keydown.left.stop.prevent="playing = false; prev()">{{ playing ? '暂停' : solution ? '重播' : '播放动画' }}</button>
+      <header><strong>{{ handled ? 'Oracle 自动处理' : update ? '会话 ' + update.lane + ' · 第 ' + step + ' 步' : '批量更新 · 关闭自动提交' }}</strong>
+        <button type="button" @click.stop="advance" @keydown.right.stop.prevent="next()" @keydown.left.stop.prevent="prev()">{{ handled ? '回到开头' : '下一步' }}</button>
       </header>
       <pre><code><b>UPDATE</b> {{ target?.name ?? tables[0].name }}
 <b>SET</b> revision = revision + 1
 <b>WHERE</b> id = {{ target?.id ?? ':id' }};</code></pre>
-      <p v-if="solution">两条路径都先更新订单，再更新发票，各表内按 id 递增。B 在第一行等待，A 可继续更新并提交。</p>
-      <p v-else-if="deadlocked" class="alarm"><strong>双向等待 · ORA-00060</strong><br>Oracle 回滚其中一条语句。演示中先回滚报错事务，再回滚解除阻塞的一侧。</p>
-      <p v-else-if="step === lockStep - 1">A 等 B 释放发票 101，同时仍持有三条订单记录的锁。</p>
+      <p v-if="handled">Oracle 自动检测死锁，回滚其中一条语句并返回 <code>ORA-00060</code>。事务此前取得的锁可能仍保留。</p>
+      <p v-else-if="deadlocked" class="alarm"><strong>死锁 · A 等 B，B 等 A</strong><br>A 等发票 101，B 等订单 103。</p>
+      <p v-else-if="state.waitsFor.A">发票 101 由 B 持锁，A 等待时继续持有订单行锁。</p>
       <p v-else-if="step">两个事务尚未提交，已更新的记录继续持锁。</p>
       <p v-else>每个线程使用独立连接，在一个事务里逐行更新六条记录。</p>
     </section>
@@ -104,8 +97,9 @@ watch([playing, active, () => props.step], ([play, visible, step], _, cleanup) =
 .cursor { position: absolute; left: 17px; top: 51px; width: 9px; height: 9px; border-radius: 50%; background: var(--focus);
   transform: translateY(calc(var(--row) * var(--position))); transition: transform .65s ease-in-out, opacity .25s; }
 .cursor.right { left: auto; right: 17px; background: var(--cyan); }
-.cursor.stopped { background: var(--red); animation: lock-alert .55s ease-out 3 alternate; }
-@keyframes lock-alert { to { box-shadow: 0 0 0 5px var(--red-wash); } }
+.cursor.stopped { background: var(--red); }
+.alarming .cursor.stopped, .alarming .blocked { animation: lock-alert .45s ease-out 3 alternate; }
+@keyframes lock-alert { to { box-shadow: inset 0 0 14px var(--red), 0 0 5px var(--red); } }
 .detail header { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--focus); font-size: 14px; }
 .detail button { padding: 4px 10px; border: 1px solid var(--rule); border-radius: 5px; color: var(--ink); cursor: pointer; }
 .detail pre { margin: 10px 0; padding: 8px 12px; background: var(--terminal); font: 15px/1.6 var(--mono); }
