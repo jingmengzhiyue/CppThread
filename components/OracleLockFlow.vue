@@ -32,13 +32,7 @@ const state = computed(() => {
 const update = computed(() => schedule[Math.min(props.step, schedule.length) - 1])
 const target = computed(() => update.value && records[update.value.row])
 const deadlocked = computed(() => state.value.waitsFor.A === 'B' && state.value.waitsFor.B === 'A')
-const handled = computed(() => props.step > schedule.length)
-const { go, next, prev, currentSlideNo } = useNav()
-
-function advance() {
-  if (handled.value) return go(currentSlideNo.value, 0)
-  return next()
-}
+const { next, prev } = useNav()
 
 function cell(lane: Lane, row: number) {
   const { owners, requests, waitsFor } = state.value
@@ -50,8 +44,8 @@ function cell(lane: Lane, row: number) {
 
 <template>
   <div class="oracle-demo">
-    <section class="tracks" :class="{ deadlocked, alarming: deadlocked && !handled }" aria-label="订单和发票记录的加锁顺序">
-      <strong>A ↓ 递增</strong><strong>{{ handled ? '死锁快照' : '目标记录' }}</strong><strong>B ↑ 递减</strong>
+    <section class="tracks" :class="{ deadlocked }" aria-label="订单和发票记录的加锁顺序">
+      <strong>A ↓ 递增</strong><strong>{{ deadlocked ? '死锁快照' : '目标记录' }}</strong><strong>B ↑ 递减</strong>
       <template v-for="(row, i) in records" :key="row.name + row.id">
         <div class="track-cell" :class="{ boundary: i === 3, held: state.owners[i] === 'A', blocked: state.requests.A === i && state.waitsFor.A }">{{ cell('A', i) }}</div>
         <div class="track-cell resource" :class="{ boundary: i === 3 }">{{ row.label }} {{ row.id }}</div>
@@ -63,14 +57,16 @@ function cell(lane: Lane, row: number) {
     </section>
 
     <section class="detail" aria-live="polite">
-      <header><strong>{{ handled ? 'Oracle 自动处理' : update ? '会话 ' + update.lane + ' · 第 ' + step + ' 步' : '批量更新 · 关闭自动提交' }}</strong>
-        <button type="button" @click.stop="advance" @keydown.right.stop.prevent="next()" @keydown.left.stop.prevent="prev()">{{ handled ? '回到开头' : '下一步' }}</button>
+      <header><strong>{{ update ? '会话 ' + update.lane + ' · 第 ' + step + ' 步' : '批量更新 · 关闭自动提交' }}</strong>
+        <button type="button" @click.stop="next()" @keydown.right.stop.prevent="next()" @keydown.left.stop.prevent="prev()">{{ deadlocked ? '下一页' : '下一步' }}</button>
       </header>
       <pre><code><b>UPDATE</b> {{ target?.name ?? tables[0].name }}
 <b>SET</b> revision = revision + 1
 <b>WHERE</b> id = {{ target?.id ?? ':id' }};</code></pre>
-      <p v-if="handled">Oracle 自动检测死锁，回滚其中一条语句并返回 <code>ORA-00060</code>。事务此前取得的锁可能仍保留。</p>
-      <p v-else-if="deadlocked" class="alarm"><strong>死锁 · A 等 B，B 等 A</strong><br>A 等发票 101，B 等订单 103。</p>
+      <p v-if="deadlocked" class="alarm">
+        <strong>死锁 · A 等 B，B 等 A</strong><br>
+        <span class="auto-response">Oracle 检测到死锁后自动回滚一条语句并返回 <code>ORA-00060</code>。此前取得的锁可能仍保留。</span>
+      </p>
       <p v-else-if="state.waitsFor.A">发票 101 由 B 持锁，A 等待时继续持有订单行锁。</p>
       <p v-else-if="step">两个事务尚未提交，已更新的记录继续持锁。</p>
       <p v-else>每个线程使用独立连接，在一个事务里逐行更新六条记录。</p>
@@ -98,7 +94,7 @@ function cell(lane: Lane, row: number) {
   transform: translateY(calc(var(--row) * var(--position))); transition: transform .65s ease-in-out, opacity .25s; }
 .cursor.right { left: auto; right: 17px; background: var(--cyan); }
 .cursor.stopped { background: var(--red); }
-.alarming .cursor.stopped, .alarming .blocked { animation: lock-alert .45s ease-out 3 alternate; }
+.deadlocked .cursor.stopped, .deadlocked .blocked { animation: lock-alert .45s ease-out 3 alternate; }
 @keyframes lock-alert { to { box-shadow: inset 0 0 14px var(--red), 0 0 5px var(--red); } }
 .detail header { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--focus); font-size: 14px; }
 .detail button { padding: 4px 10px; border: 1px solid var(--rule); border-radius: 5px; color: var(--ink); cursor: pointer; }
@@ -107,4 +103,8 @@ function cell(lane: Lane, row: number) {
 .detail pre b { color: var(--cyan); }
 .detail p { margin: 0; font-size: 14px; }
 .alarm strong { color: var(--red); }
+@media (prefers-reduced-motion: no-preference) {
+  .auto-response { animation: show-response .22s ease-out .35s both; }
+}
+@keyframes show-response { from { opacity: 0; } }
 </style>
