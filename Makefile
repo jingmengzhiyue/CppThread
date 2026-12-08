@@ -4,7 +4,7 @@ ifeq ($(OS),Windows_NT)
 EXE := .exe
 PYTHON ?= $(or $(wildcard build/pi-venv/Scripts/python.exe),py -3.12)
 CUDA_HOST_OPT := -Xcompiler=/Od
-MAKE_BUILD_DIR = cmd.exe /c if not exist build mkdir build
+MAKE_BUILD_DIR = mkdir build
 else
 PYTHON ?= $(or $(wildcard build/pi-venv/bin/python),python3)
 CUDA_HOST_OPT := -O0
@@ -30,9 +30,26 @@ CPP_BINS := $(addprefix build/,$(addsuffix $(EXE),$(CPP_DEMOS)))
 01 02 03 04 05 06 07 09:
 	./$<
 
-# 双会话操作需要在测试库中交替执行 SQL。
+ifeq ($(OS),Windows_NT)
+PCDP_ROOT ?= D:/Env/PCDP
+ORACLE_UDL_A ?= build/oracle-a.udl
+ORACLE_UDL_B ?= build/oracle-b.udl
+ORACLE_CLIENT ?= D:/Env/instantclient_11_2
+
+.PHONY: 08-probe 08-run 08-deadlock
+08: build/08_oracle.exe
+08-deadlock: 08-run
+08-probe 08-run: build/08_oracle.exe
+	powershell.exe -NoProfile -File demos/08_oracle/run.ps1 -Mode $(@:08-%=%) -Client "$(ORACLE_CLIENT)" -UdlA "$(ORACLE_UDL_A)" -UdlB "$(ORACLE_UDL_B)"
+
+build/08_oracle.exe: SHELL := cmd.exe
+build/08_oracle.exe: .SHELLFLAGS := /d /c
+build/08_oracle.exe: demos/08_oracle/track_material.cpp demos/08_oracle/oracle_demo.cpp demos/08_oracle/oracle_demo.h demos/08_oracle/build-msvc.cmd demos/08_oracle/AutoSQL.h demos/08_oracle/AutoSQL.lib Makefile | build
+	demos\08_oracle\build-msvc.cmd "$(PCDP_ROOT)"
+else
 08:
-	@echo Open two Oracle sessions and follow README.md.
+	@echo Oracle C++ demo requires Windows MSVC x86. See README.md for the SQL scripts.
+endif
 
 10:
 	$(PYTHON) demos/10_plot_pi.py --run ./$<

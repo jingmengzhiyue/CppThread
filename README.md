@@ -73,7 +73,7 @@ Get-ChildItem demos -Filter *.cpp | ForEach-Object {
 | 05 · 互斥修复 | `./build/05_mutex.exe` | 输出 200000 |
 | 06 · ABBA | `./build/06_abba.exe` | 在独立终端运行。打印双方持有和等待的锁后卡住，用 Ctrl+C 结束 |
 | 07 · 一把大锁 | `./build/07_big_lock.exe` | 输出 A=2, B=2，正常结束 |
-| 08 · Oracle | 见下方 Oracle 双会话演示 | 先观察行锁死锁，再统一更新顺序 |
+| 08 · Oracle | `make 08`，然后按下方说明运行 | 先观察行锁死锁，再统一更新顺序 |
 | 09 · CUDA | `./build/09_cuda.exe` | 比较核函数计时和含传输计时 |
 | 10 · 蒙特卡洛算法 | 见下方实时绘图命令 | 估算 π，对比达到同一误差目标的耗时 |
 
@@ -86,7 +86,26 @@ New-Item -ItemType Directory -Force build | Out-Null
 g++ -std=c++20 -O0 -S -masm=intel demos/04_data_race.cpp -o build/counter-x86-64.s
 ```
 
-## Oracle 双会话复现
+## Oracle 双线程 C++ 演示
+
+`make 08` 使用 Visual Studio 2017 的 MSVC 构建 Debug x86 程序，输出 `build/08_oracle.exe` 和 `build/08_oracle.pdb`。构建使用 `demos/08_oracle/AutoSQL.lib` 和 `D:/Env/PCDP` 下的 `API`、`LIB`。运行环境的 `PATH` 需要包含 PCDP 的 32 位 `Bin` 目录，供程序加载 `MdwSystem.dll` 和 `AlarmAPI.dll`。
+
+运行目标默认用 `D:\Env\instantclient_11_2` 的 32 位 Oracle ODBC 驱动连接 `192.168.1.228:1521/NERCAR`。提示输入用户名时可直接按回车使用 `fce`，密码输入时不回显。启动脚本会生成本次运行需要的用户 DSN、TNS 配置和两份 UDL 文件，程序退出后清理。可通过 `ORACLE_CLIENT` 指定其他 Instant Client 路径。
+
+```powershell
+make 08-probe
+make 08-run
+```
+
+也可在 `build` 下同时放置 `oracle-a.udl` 和 `oracle-b.udl`，或用 `ORACLE_UDL_A`、`ORACLE_UDL_B` 指定已有文件。启动脚本会将两个路径转成绝对路径再传给 PCDP。直接启动程序时传入相对路径，旧版 PCDP 可能会转去查找工程配置目录并报错误号 2。
+
+- `08-probe` 验证两个独立会话、目标表的 `YPOS` 列表和空事务回滚。成功时会输出 `Connected.` 和位置数。
+- 要演示反序，在 [演示文件](demos/08_oracle/track_material.cpp) 中让 A 保持 `YPOS ASC`，将 B 改为 `YPOS DESC`，然后运行 `make 08-run`。两个线程各更新第一个位置后再继续。
+- 要演示同序，将 B 改为 `YPOS ASC` 后再次运行 `make 08-run`。这会消除不同位置组之间由反序加锁形成的等待环。同一位置存在多行时，组内行的加锁顺序由 Oracle 决定。
+
+演示更新现有的 `FCE.TRACK_MATERIAL1`，需要至少两个不同的 `YPOS`。请在该测试表没有其他写入时运行。每个会话先用 AutoSQL 的 `ExecSQL` 查出去重的 `YPOS` 列表，再关闭记录集。演示代码的 `for` 循环按列表顺序用 `WHERE YPOS = ...` 更新该位置的所有行，每个位置只更新一次。计算时将 `NULL` 温度视为 0，最终通过回滚恢复原值。正常结束只显示 `Done.`，数据库报错时显示原始错误并返回失败状态。
+
+## Oracle 手动双会话演示
 
 在测试 schema 中运行 [setup.sql](demos/08_oracle/setup.sql) 一次。打开两个独立连接 A 和 B，关闭自动提交。每次只选中当前步骤的一条 SQL 来执行。
 
