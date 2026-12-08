@@ -444,7 +444,7 @@ class: serial-page
 
 <div class="eyebrow">修复二 / 一把大锁</div>
 
-# 一把锁保护两项操作
+# 一把锁保平安
 
 <div class="lede">无论先改哪个值，都先拿同一把锁。</div>
 
