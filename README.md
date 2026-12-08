@@ -50,7 +50,7 @@ make --version
 make 01
 ```
 
-Windows 上如果 GNU Make 的可执行文件叫 `mingw32-make`，用 `mingw32-make --version` 检查安装，再运行 `mingw32-make 01`。示例 01 会打印 1、2、3、4，顺序由线程调度决定。`make 02` 到 `make 07` 同样编译并运行对应示例。示例 08、09、10 的专用依赖和运行命令见下文。
+Windows 上如果 GNU Make 的可执行文件叫 `mingw32-make`，用 `mingw32-make --version` 检查安装，再运行 `mingw32-make 01`。示例 01 会打印 1、2、3、4，顺序由线程调度决定。在 Windows 和 Linux 上，`make 02` 到 `make 07` 同样编译并运行对应示例。`make 09` 和 `make 10` 两个平台都支持，分别需要下文的 CUDA 和 Python 环境。Oracle C++ 示例 08 需要 Windows。
 
 CPU Demo 统一用 `-O0` 编译，方便观察源代码对应的计算与线程开销。以下命令使用 PowerShell 和支持 C++20 的 g++，需要标准库支持 `std::jthread`、`std::barrier` 与 `std::osyncstream`。
 

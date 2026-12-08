@@ -2,7 +2,7 @@
 
 ifeq ($(OS),Windows_NT)
 EXE := .exe
-PYTHON ?= $(or $(wildcard build/pi-venv/Scripts/python.exe),py -3.12)
+PYTHON ?= $(if $(wildcard build/pi-venv/Scripts/python.exe),"./build/pi-venv/Scripts/python.exe",py -3.12)
 CUDA_HOST_OPT := -Xcompiler=/Od
 MAKE_BUILD_DIR = mkdir build
 else
@@ -27,8 +27,9 @@ CPP_BINS := $(addprefix build/,$(addsuffix $(EXE),$(CPP_DEMOS)))
 09: build/09_cuda$(EXE)
 10: build/10_pi$(EXE)
 
+# Quoting the executable also lets cmd.exe accept the forward slashes.
 01 02 03 04 05 06 07 09:
-	./$<
+	"./$<"
 
 ifeq ($(OS),Windows_NT)
 PCDP_ROOT ?= D:/Env/PCDP
@@ -52,7 +53,7 @@ else
 endif
 
 10:
-	$(PYTHON) demos/10_plot_pi.py --run ./$<
+	$(PYTHON) demos/10_plot_pi.py --run "./$<" --tol 0.0001
 
 $(CPP_BINS): build/%$(EXE): demos/%.cpp Makefile | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -O0 -Wall -Wextra -Wpedantic -pthread $< -o $@
