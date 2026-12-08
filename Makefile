@@ -40,8 +40,6 @@ CPP_BINS := $(addprefix build/,$(addsuffix $(EXE),$(CPP_DEMOS)))
 $(CPP_BINS): build/%$(EXE): demos/%.cpp Makefile | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -O0 -Wall -Wextra -Wpedantic -pthread $< -o $@
 
-build/03_overhead$(EXE): demos/sum.hpp
-
 build/09_cuda$(EXE): demos/09_cuda.cu demos/matrix.hpp Makefile | build
 	$(NVCC) -std=c++20 $(NVCCFLAGS) $(CUDA_HOST_OPT) -G $< -o $@
 
