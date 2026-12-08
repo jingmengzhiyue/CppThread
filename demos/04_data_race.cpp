@@ -5,7 +5,7 @@ int counter = 0;
 
 void add() {
     for (int i = 0; i < 100'000; ++i)
-        counter++; // 故意演示数据竞争。程序行为未定义。
+        counter++; // 数据竞争。程序行为未定义。
 }
 
 int main() {

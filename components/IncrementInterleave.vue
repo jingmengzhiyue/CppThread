@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useNav } from '@slidev/client'
+
 const props = defineProps<{ step: number }>()
+const { next, prev } = useNav()
 
 const operations = [
   { thread: 'A', action: '读', value: 'eax ← 42' },
@@ -19,10 +22,18 @@ const lostUpdate = operations.length
     <div
       class="shared-counter"
       :class="{ 'counter-written': props.step >= firstWrite, 'counter-lost': props.step >= lostUpdate }"
-      aria-live="polite"
     >
       <span>共享 <code>counter</code></span>
-      <strong>{{ props.step < firstWrite ? 42 : 43 }}</strong>
+      <div class="counter-controls">
+        <strong aria-live="polite">{{ props.step < firstWrite ? 42 : 43 }}</strong>
+        <button
+          type="button"
+          :disabled="props.step >= lostUpdate"
+          @click.stop="next()"
+          @keydown.right.stop.prevent="next()"
+          @keydown.left.stop.prevent="prev()"
+        >{{ props.step >= lostUpdate ? '已完成' : '下一步' }}</button>
+      </div>
     </div>
 
     <div class="lane-headings">
@@ -67,6 +78,17 @@ const lostUpdate = operations.length
 }
 .shared-counter span { font-size: 14px; }
 .shared-counter strong { color: var(--ink); font: 700 24px/1.2 var(--mono); }
+.counter-controls { display: flex; align-items: center; gap: 12px; }
+.counter-controls button {
+  padding: 3px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.counter-controls button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.counter-controls button:disabled { color: var(--quiet); cursor: default; }
 .shared-counter.counter-written { border-color: var(--focus); background: var(--focus-wash); }
 .shared-counter.counter-lost { border-color: var(--red); background: var(--red-wash); }
 .shared-counter.counter-lost strong { color: var(--red); }
