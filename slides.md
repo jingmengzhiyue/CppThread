@@ -85,18 +85,16 @@ class: thread-start
 
 <div>
 
-```cpp {all|10-11|2-6|9-12}
+```cpp {all|6-9|2|5-10}
 void print(int n) {
-    std::mt19937 rng(std::random_device{}());
-    std::uniform_int_distribution delay(1, 40);
-    std::this_thread::sleep_for(
-        std::chrono::milliseconds(delay(rng)));
     std::osyncstream(std::cout) << n << '\n';
 }
 
 int main() {
-    std::jthread a(print, 1), b(print, 2);
-    std::jthread c(print, 3), d(print, 4);
+    std::jthread a(print, 1);
+    std::jthread b(print, 2);
+    std::jthread c(print, 3);
+    std::jthread d(print, 4);
 }
 ```
 
@@ -104,18 +102,23 @@ int main() {
 </div>
 
 <div class="stack">
-  <pre v-click="1" class="terminal"><code>Run 1    Run 2
-2        2
-4        3
-3        1
-1        4</code></pre>
+  <div v-click="1">
+    <pre class="terminal"><code>Run 1    Run 2
+1        1
+2        3
+3        2
+4        4</code></pre>
+    <p class="caption">输出顺序取决于线程调度，两次运行也可能相同。</p>
+  </div>
   <p v-click="2">每个线程把一行写入自己的 <code>osyncstream</code> 缓冲区，析构时整行提交到 <code>std::cout</code>，避免行内交错。</p>
   <p v-click="3"><code>jthread</code> 析构时若仍可 <code>join()</code>，先请求协作式停止，再等待线程结束。</p>
 </div>
 </div>
 
 <!--
-这段程序请了四位临时工，每人负责打印一个数字。随机休眠就像四个人走到打印机前的路程不同，所以两次运行的顺序不一样，但每次都包含一到四。osyncstream 可以理解为给每人一个信封：先把整行装好，再投进同一个邮箱，避免半句话被拆开。jthread 则像负责任的负责人，离开作用域时会先请求协作式停止，再等工作结束；这里的打印任务会正常完成。
+在一个 C++ 进程里，用 jthread 创建 a、b、c、d 四个线程。它们执行同一个 print 函数，各打印一个整数。现在实际运行几次。后面的 GPU 演示也会用这台带显卡的 Linux 机器，所以这里在 demos 目录用 GNU g++ 编译：g++ -std=c++20 -pthread -o threads 01_threads.cpp，再执行 ./threads。代码使用的都是标准库，也可以在支持 C++20 的 Visual Studio 中编译运行。
+
+四个线程依次创建，实际由操作系统调度。每次都会完整打印一到四，顺序可能变化，也可能重复。osyncstream 可以理解为给每人一个信封，先把整行装好，再投进同一个邮箱，避免半句话被拆开。jthread 离开作用域时会先请求协作式停止，再等线程结束。这里的 print 会直接完成输出。
 -->
 
 ---
