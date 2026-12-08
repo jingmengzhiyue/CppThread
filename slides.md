@@ -532,9 +532,11 @@ chapter: 4
 
 # Oracle 行锁
 
-把等待环放进两个数据库会话，观察反向更新订单和发票的结果。
+从两个相反方向全表刷新数据导致数据库死锁。
 
 <!--
+中间额外提一下Oracle中进行全表更新时会导致数据库死锁，对全表的数据进行更新，两个线程中一个按照order  desc进行更新，另一个按照asc顺序更新，最后导致数据库出现死锁。
+
 同样的等待环不只存在于 C++。数据库里，每个事务也像一位拿着多把钥匙的工作人员，只是钥匙变成了行锁。下面我把刚才的 A、B 两个线程换成两个 Oracle 会话，更新顺序仍然一正一反，看看数据库会怎样发现和处理这个环。
 -->
 
@@ -572,7 +574,7 @@ chapter: 5
 
 # CUDA 编程
 
-从 CPU 双线程到 GPU 并行，看看同一个矩阵乘法怎样分工。
+从 CPU 多线程到 GPU 并行。
 
 <!--
 接下来用同一个矩阵乘法比较 CPU 和 GPU 的分工，再看看传输开销怎样计入总耗时。
@@ -582,11 +584,20 @@ chapter: 5
 class: cuda-overview-page
 ---
 
+<div class="split cuda-overview-intro">
+<div>
+
 <div class="eyebrow">CUDA / CPU 与 GPU 并行</div>
 
-# 矩阵乘法怎样并行
+# 矩阵乘法并行计算
 
 <div class="lede">同一个 768 × 768 矩阵乘法，怎样分给 CPU 线程和 GPU 线程？</div>
+
+</div>
+
+<MatrixMultiplicationExample />
+
+</div>
 
 <CudaParallelism />
 
@@ -649,16 +660,7 @@ __global__ void multiply_gpu(const int* a, const int* b,
 </div>
 
 <div class="stack">
-  <figure class="kernel-example">
-    <div class="matrix-example" role="img" aria-label="A 的第一行为 1、2，B 的第二列为 6、8，对应 C 的第一行第二列为 22">
-      <div class="matrix"><b>A</b><div class="matrix-cells"><span class="selected">1</span><span class="selected">2</span><span>3</span><span>4</span></div></div>
-      <span>×</span>
-      <div class="matrix"><b>B</b><div class="matrix-cells"><span>5</span><span class="selected">6</span><span>7</span><span class="selected">8</span></div></div>
-      <span>=</span>
-      <div class="matrix"><b>C</b><div class="matrix-cells"><span>19</span><span class="answer">22</span><span>43</span><span>50</span></div></div>
-    </div>
-    <figcaption><code>C[0, 1] = 1 × 6 + 2 × 8 = 22</code></figcaption>
-  </figure>
+  <MatrixMultiplicationExample />
   <div v-click="1" class="note"><p>每个线程块包含 <strong>16 × 16</strong> 个线程，网格覆盖全部输出元素。</p></div>
   <div v-click="2" class="note"><p>每个线程只写自己的位置。</p></div>
 </div>

@@ -537,6 +537,9 @@ html, body, #app {
 .transaction-page .transaction > :last-child::before { background: var(--focus); }
 .transaction-page .transaction h2 { font-size: 22px; }
 
+.cuda-overview-intro { grid-template-columns: minmax(0, 1fr) minmax(0, 320px); margin-bottom: 20px; }
+.cuda-overview-intro .lede { margin-bottom: 0; text-wrap: balance; }
+
 .kernel-example {
   margin: 0;
   padding: 18px 14px;
