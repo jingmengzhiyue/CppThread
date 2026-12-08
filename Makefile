@@ -2,11 +2,11 @@
 
 ifeq ($(OS),Windows_NT)
 EXE := .exe
-PYTHON ?= py -3.12
+PYTHON ?= $(or $(wildcard build/pi-venv/Scripts/python.exe),py -3.12)
 CUDA_HOST_OPT := -Xcompiler=/Od
 MAKE_BUILD_DIR = cmd.exe /c if not exist build mkdir build
 else
-PYTHON ?= python3.12
+PYTHON ?= $(or $(wildcard build/pi-venv/bin/python),python3)
 CUDA_HOST_OPT := -O0
 NVCCFLAGS ?= -Xcompiler=-pthread
 MAKE_BUILD_DIR = mkdir -p build

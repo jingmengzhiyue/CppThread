@@ -54,6 +54,10 @@ def main():
     fig, (samples, timing, comparison) = plt.subplots(
         1, 3, figsize=(15.5, 4.9), width_ratios=(1, 1.2, 0.85), layout="constrained",
     )
+    # Agg 没有 GUI 事件循环，改用同步读取来生成完整的图。
+    no_show = args.no_show or matplotlib.get_backend().lower() == "agg"
+    if no_show and not args.no_show:
+        print(f"Matplotlib is using Agg; saving the plot to {args.out}.", file=sys.stderr)
     for ax in (samples, timing):
         ax.axhline(math.pi, color=ink, linestyle=":", linewidth=1, label="True π")
         ax.grid(alpha=0.2)
@@ -70,7 +74,7 @@ def main():
         lines[mode], = timing.plot([], [], color=color, linestyle=style, marker=".", label=label)
         targets[mode], = timing.plot([], [], color=color, marker="o", linestyle="none",
                                      markersize=9, markerfacecolor="none", markeredgewidth=2)
-    title = fig.suptitle("Waiting for the first checkpoint…" if args.run and not args.no_show else "")
+    title = fig.suptitle("Waiting for the first checkpoint…" if args.run and not no_show else "")
     band = None
     comparison.set_axis_off()
     comparison.set_title("Time comparison", loc="left", fontweight="bold")
@@ -113,7 +117,7 @@ def main():
 
         if active:
             title.set_text(f"{labels[active]}   |   {points / 1e6:g}M samples   |   π ≈ {pi:.6f}   |   {status}")
-        elif args.run and not args.no_show:
+        elif args.run and not no_show:
             title.set_text("1 vs 2 vs 4 threads")
         fig.canvas.draw_idle()
 
@@ -148,7 +152,7 @@ def main():
             speed = f" | {ratio} vs 1 thread" if ratio else ""
             print(f"{label:<9} {status:<7} {points / 1e6:g}M | pi={pi:.6f} | {ms:.1f} ms{speed}", flush=True)
 
-    if args.run and not args.no_show:
+    if args.run and not no_show:
         # 直接读取子进程的管道，避开 Windows PowerShell 5.1 的原生管道缓冲。
         try:
             process = subprocess.Popen([*args.run, "--live"], stdout=subprocess.PIPE, text=True)
@@ -218,7 +222,7 @@ def main():
             finish()
         except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
             parser.error(f"could not read checkpoints: {error}")
-        if not args.no_show:
+        if not no_show:
             plt.show(block=True)
 
 

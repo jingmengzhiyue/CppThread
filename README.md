@@ -121,25 +121,32 @@ Windows 用 `/Od`，Linux 用 `-O0` 关闭主机端优化。两者都用 `-G` �
 
 ## 蒙特卡洛算法
 
-安装 Python 3.12，并准备「编译 CPU 示例」一节所需的 GCC。在项目根目录创建 Python 虚拟环境，把 Matplotlib 安装到该环境中，再编译和运行示例。
+先准备「编译 CPU 示例」一节所需的 GCC 和 GNU Make。Windows 使用 Python 3.12，在项目根目录创建虚拟环境并安装 Matplotlib。
 
 ```powershell
 py -3.12 -m venv build/pi-venv
 ./build/pi-venv/Scripts/python.exe -m pip install matplotlib
-g++ -std=c++20 -O0 -pthread demos/10_pi.cpp -o build/10_pi.exe
-./build/pi-venv/Scripts/python.exe demos/10_plot_pi.py --run ./build/10_pi.exe
+make 10
 ```
 
-Linux 使用以下命令。
+如果 GNU Make 的命令名是 `mingw32-make`，运行 `mingw32-make 10`。
+
+Debian 可用系统的 `python3` 和 Matplotlib。`python3-tk` 提供实时绘图窗口所需的图形后端。
 
 ```bash
-python3.12 -m venv build/pi-venv
-./build/pi-venv/bin/python -m pip install matplotlib
-g++ -std=c++20 -O0 -pthread demos/10_pi.cpp -o build/10_pi
-./build/pi-venv/bin/python demos/10_plot_pi.py --run ./build/10_pi
+sudo apt install python3-matplotlib python3-tk
+make 10
 ```
 
-Python 直接启动 C++，每收到一个检查点就更新窗口。默认约 20 秒，依次演示单线程、双线程和四线程。最后叠加三条采样耗时曲线，横条显示达标耗时和相对单线程的加速比。完整图保存到 `build/pi.png`，窗口会留到手动关闭。采样耗时包含创建线程、等待与合并，展示间隔另计。
+Linux 也可以把 Matplotlib 安装到项目虚拟环境中。有 `build/pi-venv` 时，`make 10` 会优先使用其中的 Python，也可以用 `make 10 PYTHON=python3` 指定系统解释器。Debian 上创建虚拟环境需要 `python3-venv`，使用 Tk 窗口时还需安装 `python3-tk`。
+
+```bash
+python3 -m venv build/pi-venv
+./build/pi-venv/bin/python -m pip install matplotlib
+make 10
+```
+
+Python 直接启动 C++，每收到一个检查点就更新窗口。默认约 20 秒，依次演示单线程、双线程和四线程。最后叠加三条采样耗时曲线，横条显示达标耗时和相对单线程的加速比。完整图保存到 `build/pi.png`，窗口会留到手动关闭。如果 Matplotlib 选用无窗口的 Agg 后端，示例会直接运行到结束并保存图片。采样耗时包含创建线程、等待与合并，展示间隔另计。
 
 默认每 200 万点检查一次，每次采样分成四份。单线程顺序做四份，双线程各做两份，四线程各做一份。三种模式对每一份都使用相同的种子与点数。累计至少 1,600 万点后，连续 3 次落在 π ± 0.001 内即达标。到 6,400 万点仍未达标时显示 `limit`，横条显示截至上限的累计采样时间。
 
