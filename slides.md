@@ -829,20 +829,21 @@ class: pi-result
 
 # 单线程、双线程、四线程耗时对比
 
-<p class="caption"><code>make 10</code> · 实测示例 · Core Ultra 5 125H · GCC 16.2 · -O0<br>本次演示从 1600 万点起判定，连续 3 次绝对误差 ≤ 0.001 即达标并停止，最多采样 6400 万点。</p>
+<p class="caption">三种模式使用同一批样本，比较达到同一误差目标的耗时。</p>
 
-<img class="pi-chart" src="/pi-convergence.png" alt="左图展示三种模式重合的采样曲线，中图叠加三条累计耗时曲线，右图用横条比较达标耗时和相对单线程的加速比。">
+<img class="pi-chart" src="/pi.png" alt="左图按样本数展示三种模式共有的估计曲线，中图按累计耗时展示各模式的估计曲线，右图比较达标耗时和加速比。">
 
-<pre v-click class="terminal"><code>1 thread  reached 20M | pi=3.141380 | 402.2 ms | 1.00x vs 1 thread
-2 threads reached 20M | pi=3.141380 | 218.0 ms | 1.84x vs 1 thread
-4 threads reached 20M | pi=3.141380 | 149.9 ms | 2.68x vs 1 thread</code></pre>
+<pre v-click class="terminal"><code>1 thread  | 1209.9 ms | 1.00x vs 1 thread
+2 threads |  690.1 ms | 1.75x vs 1 thread
+4 threads |  425.7 ms | 2.84x vs 1 thread</code></pre>
 
 <!--
-左图三条采样曲线重合，说明三种模式确实在做同一批题，不是各算各的。中图圆圈标出首次达标，右图则比较到达同一精度所需的时间。实测单线程 402.2 毫秒，双线程 218.0 毫秒，四线程 149.9 毫秒，加速比分别约 1.84 和 2.68。四线程没有达到四倍并不奇怪，启动、合并和等待都在计时里。这里连续三次误差不超过 0.001 才停止，避免一次偶然的好运就宣布收敛。
+左图按样本数画出圆周率估计值，三种模式在相同样本数时得到相同结果，所以共用一条曲线。中图改用累计耗时作横轴，圆圈标出各模式满足停止条件的时刻。右图比较达标耗时。单线程 1209.9 毫秒，双线程 690.1 毫秒，四线程 425.7 毫秒，后两者分别约为单线程的 1.75 倍和 2.84 倍速度。启动、合并和等待都计入了耗时。
 -->
 
 ---
 class: resource-page
+disabled: true
 ---
 
 <div class="eyebrow">附录</div>
