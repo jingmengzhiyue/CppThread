@@ -1,3 +1,4 @@
+#include <functional>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -5,22 +6,17 @@
 std::mutex both_mutex;
 int a = 0, b = 0;
 
-void work(bool a_first) {
+void work(int& first, int& second) {
     std::lock_guard lock(both_mutex);
-    if (a_first) {
-        ++a;
-        ++b;
-    } else {
-        ++b;
-        ++a;
-    }
+    ++first;
+    ++second;
 }
 
 int main() {
-    std::jthread first(work, true);
-    std::jthread second(work, false);
+    std::jthread first(work, std::ref(a), std::ref(b));
+    std::jthread second(work, std::ref(b), std::ref(a));
     first.join();
     second.join();
-    std::cout << "A=" << a << ", B=" << b << '\n';
+    std::cout << "a=" << a << ", b=" << b << '\n';
     return a == 2 && b == 2 ? 0 : 1;
 }

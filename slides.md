@@ -441,22 +441,25 @@ class: abba-page
 
 # 反向加锁形成循环等待
 
-<div class="lede">线程 A 按 a → b 加锁，线程 B 按 b → a 加锁。</div>
+<div class="lede">两个线程各给 a、b 加 1。A 先更新 a，B 先更新 b。</div>
 
 <div class="split code-led">
 <div>
 
-```cpp {all|5-6|8|all}
-std::mutex a, b;
-std::barrier<> both_locked(2);
-
-void work(std::mutex& first, std::mutex& second) {
-    std::lock_guard lock(first);
+```cpp {all|5-6|8|9-10}
+int a = 0, b = 0;
+void work(char name, int& first, int& second,
+          std::mutex& first_mutex,
+          std::mutex& second_mutex) {
+    std::lock_guard first_lock(first_mutex);
     both_locked.arrive_and_wait();
     // 打印双方的等待日志。
-    std::lock_guard wait(second);
+    std::lock_guard second_lock(second_mutex);
+    ++first;
+    ++second;
 }
-// A: work(a, b)    B: work(b, a)
+// A: work('A', a, b, a_mutex, b_mutex)
+// B: work('B', b, a, b_mutex, a_mutex)
 ```
 
 <div class="filepath">demos/06_abba.cpp</div>
@@ -467,18 +470,21 @@ void work(std::mutex& first, std::mutex& second) {
   <div class="wait-cycle" aria-label="线程 A 等待线程 B 持有的 b，线程 B 等待线程 A 持有的 a">
     <strong>A 持有 a</strong><div class="wait-arrows"><span><i>等 b</i></span><span><i>等 a</i></span></div><strong>B 持有 b</strong>
   </div>
-  <pre class="terminal"><code>B holds b, waits for a
+  <pre class="terminal"><code>$ make 06
+B holds b, waits for a
 A holds a, waits for b</code></pre>
-  <p>两个线程都要先拿到第二把锁，才能走到释放第一把锁的地方。</p>
+  <p>两个线程都卡在第二把锁，两次更新都无法开始。按 Ctrl+C 结束演示。</p>
 </div>
 </div>
 
 <!--
-这个例子中的的函数实际上功能很简单，传入两把锁，先把第一把上锁，然后执行某些操作，第一把锁先不释放，然后等待那第二把锁。关键地方是主函数中两个函数传参是正好交换了一下，等于程序刚执行，两个人线程各拿了一把锁，然后都眼巴巴等对面的锁，导致整个程序死锁。
+先看两页共同的任务。计数器 a 和 b 都从 0 开始，每个线程给两个计数器各加 1。线程 A 先改 a 再改 b，线程 B 先改 b 再改 a。两条线程都完成时，预期结果是 a=2、b=2。
 
-下面我们运行一下这个程序
+[click] 这个版本给每个计数器配一把锁，两把锁都拿到才开始更新。为了稳定复现，屏障先等两个线程各自拿到第一把锁。
 
-线程 A 的顺序是 a 再 b，线程 B 正好反过来。屏障像发令员，先确保两个人都拿到第一把锁，再允许继续，于是 A 拿着 a 等 b，B 拿着 b 等 a。每个人都必须拿到第二把锁，才走到释放第一把锁的位置，结果是谁也无法前进。完整程序运行后会停在两条等待日志上，需要中断结束。屏障只是为了让演示稳定，真实程序没有它，也可能在某次调度中撞上同样顺序。
+[click] 在项目根目录运行 make 06。A 持有 a 的锁等待 b，B 持有 b 的锁等待 a。两条等待日志的先后可能互换，程序会卡在这里。
+
+[click] 指一下后面的两行自增。两个线程都拿不到第二把锁，所以谁也走不到这里。按 Ctrl+C 结束，再翻到下一页，用同样的自增代码演示修复。
 -->
 
 ---
@@ -489,25 +495,20 @@ class: serial-page
 
 # 用同一把锁保护两项更新
 
-<div class="lede">无论先改哪个值，都先拿同一把锁。</div>
+<div class="lede">A 和 B 仍按原来的顺序更新，只把两把锁换成一把公共锁。</div>
 
 <div class="split code-led">
 <div>
 
-```cpp {all|5|6-12|all}
-std::mutex both_mutex;
+```cpp {all|4|5-6|all}
 int a = 0, b = 0;
-
-void work(bool a_first) {
+std::mutex both_mutex;
+void work(int& first, int& second) {
     std::lock_guard lock(both_mutex);
-    if (a_first) {
-        ++a;
-        ++b;
-    } else {
-        ++b;
-        ++a;
-    }
+    ++first;
+    ++second;
 }
+// A: work(a, b)    B: work(b, a)
 ```
 
 <div class="filepath">demos/07_big_lock.cpp</div>
@@ -515,14 +516,20 @@ void work(bool a_first) {
 
 <div class="stack">
   <div v-click="1" class="note"><h2>排队等待一把锁</h2><p>一个线程持有 <code>both_mutex</code> 并完成两次修改，另一线程等待这把锁。</p></div>
-  <pre v-click="2" class="terminal"><code>PS&gt; ./build/07_big_lock.exe
-A=2, B=2</code></pre>
-  <p v-click="3">代价是整个临界区串行执行。保留两把锁时，所有相关路径都要遵守同一加锁顺序，也可以用 <code>std::scoped_lock</code> 成组获取。</p>
+  <pre v-click="2" class="terminal"><code>$ make 07
+a=2, b=2</code></pre>
+  <p v-click="3">每个线程持有公共锁完成两次更新，两个线程的更新过程依次执行。</p>
 </div>
 </div>
 
 <!--
-这里把两把锁换成一把大锁，像把两个窗口改成一个总服务台。无论线程想先改 a 还是先改 b，都必须先拿到 both_mutex，然后连续完成两次修改，另一个线程只能在后面排队，所以最后 A 和 B 都是 2。代价也很直观：整个临界区被串行化，并行空间被压缩。如果业务确实需要两把锁，就要让所有路径遵守同一顺序，或者用 scoped_lock 一次性成组获取，避免各拿一半。
+对照上一页，计数器还是从 0 开始，A 仍先改 a，B 仍先改 b。下面的两行自增也完全一样。
+
+[click] 现在两个线程都先拿同一把 both_mutex。一个线程拿到锁就可以完成两次更新，另一个在线程入口等锁。用来复现死锁的屏障也移除了。
+
+[click] 在同一个终端运行 make 07。这次两条线程都完成，程序打印 a=2, b=2 后正常退出。
+
+[click] 这次修复让两项更新作为一个整体按顺序执行，代价是这段更新不能同时运行。
 -->
 
 ---
@@ -677,6 +684,7 @@ __global__ void multiply_gpu(const int* a, const int* b,
 
 ---
 class: timing-page
+disabled: true
 ---
 
 <div class="eyebrow">CUDA / 性能对比</div>

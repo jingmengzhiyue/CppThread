@@ -71,8 +71,8 @@ Get-ChildItem demos -Filter *.cpp | ForEach-Object {
 | 03 · 小任务 | `./build/03_overhead.exe` | 求和缩为 8 项。比较单线程、双线程和空线程加 `join()` 的单次耗时 |
 | 04 · 数据竞争 | `./build/04_data_race.exe` | 两线程各加 100,000 次。结果属于未定义行为，`-O0` 下也可能刚好输出 200000 |
 | 05 · 互斥修复 | `./build/05_mutex.exe` | 输出 200000 |
-| 06 · ABBA | `./build/06_abba.exe` | 在独立终端运行。打印双方持有和等待的锁后卡住，用 Ctrl+C 结束 |
-| 07 · 一把大锁 | `./build/07_big_lock.exe` | 输出 A=2, B=2，正常结束 |
+| 06 · ABBA 死锁 | `./build/06_abba.exe` | A 按 a → b、B 按 b → a 加锁，准备各给两个计数器加 1。打印等待日志后卡住，用 Ctrl+C 结束 |
+| 07 · 修复 06 | `./build/07_big_lock.exe` | 保持更新顺序，改用一把公共锁。输出 `a=2, b=2` 后正常结束 |
 | 08 · Oracle | `make 08`，然后按下方说明运行 | 先观察行锁死锁，再统一更新顺序 |
 | 09 · CUDA | `./build/09_cuda.exe` | 比较核函数计时和含传输计时 |
 | 10 · 蒙特卡洛算法 | 见下方实时绘图命令 | 估算 π，对比达到同一误差目标的耗时 |
